@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist } from "next/font/google";
 import "./globals.css";
+import { siteUrl } from "@/lib/site";
 import { Toaster } from "@/components/ui/toaster";
 
 const geist = Geist({
@@ -9,7 +10,7 @@ const geist = Geist({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "pairpocket.vercel.app"}`),
+  metadataBase: new URL(siteUrl()),
   title: "PairPocket — Finanças para Casais",
   description: "Controle financeiro compartilhado para casais. Gerencie receitas, despesas e metas juntos.",
   openGraph: {
