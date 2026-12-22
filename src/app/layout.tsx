@@ -9,6 +9,7 @@ const geist = Geist({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "pairpocket.vercel.app"}`),
   title: "PairPocket — Finanças para Casais",
   description: "Controle financeiro compartilhado para casais. Gerencie receitas, despesas e metas juntos.",
   openGraph: {

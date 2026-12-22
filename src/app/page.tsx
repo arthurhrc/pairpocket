@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
   Heart, Users, LayoutGrid, Target, BarChart3,
-  ArrowLeftRight, FileText, TrendingUp, TrendingDown,
+  ArrowLeftRight, PiggyBank, TrendingUp, TrendingDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,10 +12,10 @@ import { TestimonialsCarousel } from "@/components/landing/testimonials-carousel
 const features = [
   { icon: Users, title: "Carteira Compartilhada", desc: "Um saldo único para o casal, com visibilidade individual de cada um." },
   { icon: LayoutGrid, title: "Categorias Inteligentes", desc: "Organize gastos por Moradia, Alimentação, Saúde e muito mais." },
-  { icon: Target, title: "Metas de Economia", desc: "Defina quanto querem guardar no mês e acompanhe o progresso." },
+  { icon: Target, title: "Metas de Economia", desc: "Definam quanto querem guardar no mês e acompanhem o progresso." },
   { icon: BarChart3, title: "Gráficos Interativos", desc: "Visualize receitas e despesas mês a mês de forma clara." },
-  { icon: ArrowLeftRight, title: "Split de Despesas", desc: "Divida gastos 50/50 ou proporcional à renda de cada um." },
-  { icon: FileText, title: "Relatórios Mensais", desc: "Histórico completo com filtros por período e categoria." },
+  { icon: ArrowLeftRight, title: "Split de Despesas", desc: "Dividam gastos meio a meio ou pela renda, e vejam quem deve a quem." },
+  { icon: PiggyBank, title: "Orçamentos", desc: "Limites por categoria, com aviso antes de estourar." },
 ];
 
 
@@ -58,6 +58,9 @@ export default function LandingPage() {
               <div className="flex flex-wrap gap-3">
                 <Button size="lg" asChild>
                   <Link href="/register">Começar grátis →</Link>
+                </Button>
+                <Button size="lg" variant="outline" asChild>
+                  <Link href="/login">Ver demonstração</Link>
                 </Button>
               </div>
             </div>
@@ -160,7 +163,7 @@ export default function LandingPage() {
             <Heart className="h-4 w-4 text-indigo-500" />
             <span className="font-medium text-gray-700">PairPocket</span>
           </div>
-          <p>© 2024 PairPocket. Feito com carinho para casais organizados.</p>
+          <p>© {new Date().getFullYear()} PairPocket. Feito com carinho para casais organizados.</p>
           <p className="mt-1">
             Desenvolvido por{" "}
             <a href="https://github.com/arthurhrc" target="_blank" rel="noopener noreferrer" className="text-indigo-500 hover:text-indigo-400 transition-colors inline-flex items-center gap-1">

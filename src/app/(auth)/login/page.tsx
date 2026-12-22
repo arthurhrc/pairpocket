@@ -18,6 +18,8 @@ const schema = z.object({
 
 type FormData = z.infer<typeof schema>;
 
+const DEMO: FormData = { email: "ana@demo.com", password: "demo123" };
+
 export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState("");
@@ -89,9 +91,9 @@ export default function LoginPage() {
         </Link>
       </div>
 
-      <div className="mt-4 rounded-lg bg-indigo-50 p-3 text-xs text-indigo-700 border border-indigo-100">
-        <strong>Demo:</strong> ana@demo.com / demo123
-      </div>
+      <Button variant="outline" className="mt-4 w-full" disabled={loading} onClick={() => onSubmit(DEMO)}>
+        Explorar com a conta demo
+      </Button>
     </>
   );
 }
