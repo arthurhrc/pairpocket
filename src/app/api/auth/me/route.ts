@@ -6,8 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { nameSchema } from "@/lib/schemas";
 
 export const GET = authedRoute(async (_req, { user }) => {
-  const { id, name, email, avatarUrl, coupleId } = user;
-  return NextResponse.json({ id, name, email, avatarUrl, coupleId });
+  const { id, name, email, avatarUrl, coupleId, recoveryCodeHash } = user;
+  return NextResponse.json({ id, name, email, avatarUrl, coupleId, hasRecoveryCode: recoveryCodeHash !== null });
 });
 
 export const PATCH = authedRoute(async (req, { user }) => {

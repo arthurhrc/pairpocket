@@ -5,7 +5,7 @@ import { prisma } from "./prisma";
 const ANA = "ana@demo.com";
 const CARLOS = "carlos@demo.com";
 
-function isDemo(user: { email: string }) {
+export function isDemo(user: { email: string }) {
   return user.email === ANA || user.email === CARLOS;
 }
 

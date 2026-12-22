@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { coupleRoute } from "@/lib/api";
-import { generateInviteCode } from "@/lib/invite";
+import { generateInviteCode } from "@/lib/codes";
 import { prisma } from "@/lib/prisma";
 
 /** Troca o código de convite, invalidando o anterior. */

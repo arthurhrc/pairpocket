@@ -24,6 +24,7 @@ Sistema de controle financeiro para casais. Gerencie receitas, despesas e metas 
 ### Segurança
 - **Isolamento por carteira** — toda rota filtra pelo casal da sessão
 - **Sessões** — cookie `httpOnly`, e trocar a senha derruba os outros aparelhos
+- **Código de recuperação** — de uso único e guardado só como hash, para trocar a senha esquecida sem depender de e-mail
 - **Validação com Zod** — em todos os endpoints, com limite de 16 KB por requisição
 - **Verificação de origem** — nas requisições que alteram dados
 - **Rate limiting** — em login, cadastro, convite e troca de senha, contado no banco para valer em todas as instâncias
@@ -71,6 +72,13 @@ Acesse: [http://localhost:3000](http://localhost:3000)
 |---|---|---|
 | Ana Silva | ana@demo.com | demo123 |
 | Carlos Oliveira | carlos@demo.com | demo123 |
+
+## Deploy
+
+O build roda `scripts/vercel-build.mjs`:
+
+- **Produção** aplica as migrações em `DATABASE_URL`.
+- **Preview** usa um banco descartável, definido em `PREVIEW_DATABASE_URL` e `PREVIEW_DIRECT_URL`, com a conta demo. Sem ele o build falha, para nunca tocar nos dados de produção.
 
 ## Estrutura do projeto
 

@@ -12,6 +12,7 @@ const typeIcon: Record<AppNotification["type"], string> = {
   recurring: "🔁",
   goal: "🎯",
   overspending: "⚠️",
+  security: "🔐",
 };
 
 function readDismissed(): string[] {

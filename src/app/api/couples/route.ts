@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ApiError, authedRoute, coupleRoute } from "@/lib/api";
 import { DEFAULT_CATEGORIES } from "@/lib/categories";
-import { generateInviteCode } from "@/lib/invite";
+import { generateInviteCode } from "@/lib/codes";
 import { prisma } from "@/lib/prisma";
 
 export const POST = authedRoute(async (_req, { user }) => {

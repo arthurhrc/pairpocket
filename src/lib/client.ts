@@ -22,7 +22,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    if (res.status === 401 && path !== "/api/auth/login") {
+    if (res.status === 401 && !["/api/auth/login", "/api/auth/reset"].includes(path)) {
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a recarga descarta os dados da sessão expirada
       window.location.assign("/login");
     }

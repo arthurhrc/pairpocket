@@ -13,6 +13,8 @@ model User {
   name             String
   email            String              @unique
   password         String
+  /// Hash do código que permite trocar a senha esquecida
+  recoveryCodeHash String?
   avatarUrl        String?
   createdAt        DateTime            @default(now())
   coupleId         String?

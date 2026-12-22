@@ -15,6 +15,7 @@ export interface UserSession {
   email: string;
   avatarUrl?: string | null;
   coupleId?: string | null;
+  hasRecoveryCode: boolean;
 }
 
 export interface TransactionWithRelations {
@@ -106,7 +107,7 @@ export interface Settlement {
 
 export interface AppNotification {
   id: string;
-  type: "recurring" | "goal" | "overspending";
+  type: "recurring" | "goal" | "overspending" | "security";
   title: string;
   message: string;
 }
