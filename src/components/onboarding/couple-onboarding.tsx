@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { api, errorMessage } from "@/lib/client";
 
 type Step = "choose" | "create" | "join" | "done";
 
@@ -25,13 +26,11 @@ export function CoupleOnboarding({ onComplete }: Props) {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch("/api/couples", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Erro ao criar carteira");
+      const data = await api<{ inviteCode: string }>("/api/couples", { method: "POST" });
       setInviteCode(data.inviteCode);
       setStep("create");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Erro inesperado");
+      setError(errorMessage(e));
     } finally {
       setLoading(false);
     }
@@ -42,30 +41,28 @@ export function CoupleOnboarding({ onComplete }: Props) {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch("/api/couples/join", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ inviteCode: joinCode.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Código inválido");
+      await api("/api/couples/join", { method: "POST", body: { inviteCode: joinCode.trim() } });
       setStep("done");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Erro inesperado");
+      setError(errorMessage(e));
     } finally {
       setLoading(false);
     }
   }
 
-  function copyCode() {
-    navigator.clipboard.writeText(inviteCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(inviteCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Não foi possível copiar. Selecione o código e copie manualmente.");
+    }
   }
 
   function shareWhatsApp() {
     const text = encodeURIComponent(
-      `Olá! Você foi convidado(a) para a nossa carteira compartilhada no PairPocket.\n\nUse o código: *${inviteCode}*\n\nBaixe o app e cadastre-se em: https://pairpocket.app`
+      `Olá! Você foi convidado(a) para a nossa carteira compartilhada no PairPocket.\n\nUse o código: *${inviteCode}*\n\nCadastre-se em: ${window.location.origin}/register`
     );
     window.open(`https://wa.me/?text=${text}`, "_blank", "noopener");
   }
@@ -137,7 +134,9 @@ export function CoupleOnboarding({ onComplete }: Props) {
                 <Label htmlFor="join-code">Código de convite</Label>
                 <Input
                   id="join-code"
-                  placeholder="Ex: ABC12345"
+                  placeholder="Ex: ABCD2345"
+                  autoCapitalize="characters"
+                  autoComplete="off"
                   value={joinCode}
                   onChange={(e) => setJoinCode(e.target.value)}
                   autoFocus
@@ -165,7 +164,7 @@ export function CoupleOnboarding({ onComplete }: Props) {
                 Compartilhe o código abaixo com seu parceiro(a) para que ele(a) possa entrar.
               </p>
               <div className="flex items-center gap-2 rounded-lg border border-dashed border-indigo-300 bg-indigo-50 px-4 py-3">
-                <span className="flex-1 font-mono text-lg font-bold tracking-widest text-indigo-700">
+                <span className="flex-1 select-all break-all font-mono text-lg font-bold tracking-widest text-indigo-700">
                   {inviteCode}
                 </span>
                 <button
@@ -185,8 +184,9 @@ export function CoupleOnboarding({ onComplete }: Props) {
                   WhatsApp
                 </Button>
               </div>
-              <p className="text-xs text-gray-400">
-                Seu parceiro(a) pode entrar em "Entrar com código de convite" no cadastro.
+              {error && <p className="text-sm text-red-600">{error}</p>}
+              <p className="text-xs text-gray-500">
+                Seu parceiro(a) pode entrar em &ldquo;Entrar com código de convite&rdquo; depois de criar a conta.
               </p>
               <Button className="w-full" onClick={() => setStep("done")}>
                 Continuar <ArrowRight className="ml-2 h-4 w-4" />
@@ -205,7 +205,7 @@ export function CoupleOnboarding({ onComplete }: Props) {
                 </div>
                 <p className="text-lg font-bold text-gray-900">Tudo pronto!</p>
                 <p className="text-sm text-gray-500">
-                  Vocês estão conectados. Aqui estão os próximos passos:
+                  {inviteCode ? "Sua carteira está criada." : "Vocês estão conectados."} Aqui estão os próximos passos:
                 </p>
               </div>
               <ul className="space-y-3">

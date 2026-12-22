@@ -9,10 +9,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { api, errorMessage } from "@/lib/client";
 
 const schema = z.object({
   email: z.string().email("E-mail inválido"),
-  password: z.string().min(6, "A senha deve ter ao menos 6 caracteres"),
+  password: z.string().min(1, "Informe a senha"),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -30,20 +31,10 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      if (!res.ok) {
-        const body = await res.json();
-        setError(body.error || "Credenciais inválidas");
-        return;
-      }
+      await api("/api/auth/login", { method: "POST", body: data });
       router.push("/dashboard");
-    } catch {
-      setError("Erro ao conectar. Tente novamente.");
-    } finally {
+    } catch (e) {
+      setError(errorMessage(e));
       setLoading(false);
     }
   }
