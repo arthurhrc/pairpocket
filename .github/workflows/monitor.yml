@@ -1,0 +1,37 @@
+name: Monitor
+
+# Quando este fluxo falha, o GitHub avisa por e-mail quem editou o agendamento por último.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      simular_falha:
+        description: Falhar de propósito, para testar o aviso
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  producao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verificar o site e os erros recentes
+        env:
+          SITE: https://pairpocket.vercel.app
+          SIMULAR: ${{ inputs.simular_falha }}
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 30 --output /dev/null "$SITE"
+          health=$(curl --fail --silent --show-error --retry 3 --retry-all-errors --max-time 30 "$SITE/api/health")
+          echo "$health"
+          errors=$(echo "$health" | jq --exit-status '.recentErrors')
+          if [ "$errors" -gt 0 ]; then
+            echo "::error::Houve erro em produção na última hora e meia. Veja a tabela ErrorLog ou os logs da Vercel."
+            exit 1
+          fi
+          if [ "$SIMULAR" = "true" ]; then
+            echo "::error::Falha simulada para testar o aviso."
+            exit 1
+          fi

@@ -29,7 +29,7 @@ export const GET = coupleRoute(async (req, { coupleId }) => {
   return NextResponse.json(await findPending(prisma, coupleId, monthParam(req)));
 });
 
-export const POST = coupleRoute(async (req, { coupleId }) => {
+export const POST = coupleRoute(async (req, { user, coupleId }) => {
   const { month, ids } = await parseBody(req, schema);
 
   // A pendência é recalculada dentro da transação para dois cliques, ou os dois
@@ -37,6 +37,8 @@ export const POST = coupleRoute(async (req, { coupleId }) => {
   const launch = prisma.$transaction(
     async (tx) => {
       const pending = (await findPending(tx, coupleId, month)).filter((t) => ids.includes(t.id));
+      const members = await tx.user.findMany({ where: { coupleId }, select: { id: true } });
+      const isMember = (id: string) => members.some((m) => m.id === id);
       const { count } = await tx.transaction.createMany({
         data: pending.map((t) => ({
           type: t.type,
@@ -46,7 +48,8 @@ export const POST = coupleRoute(async (req, { coupleId }) => {
           isRecurring: true,
           splitRatio: t.splitRatio,
           categoryId: t.categoryId,
-          userId: t.userId,
+          // Conta de quem já saiu passa para quem está lançando.
+          userId: isMember(t.userId) ? t.userId : user.id,
           coupleId,
         })),
       });

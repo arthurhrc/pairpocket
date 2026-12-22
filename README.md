@@ -25,6 +25,7 @@ Sistema de controle financeiro para casais. Gerencie receitas, despesas e metas 
 - **Isolamento por carteira** — toda rota filtra pelo casal da sessão
 - **Sessões** — cookie `httpOnly`, e trocar a senha derruba os outros aparelhos
 - **Código de recuperação** — de uso único e guardado só como hash, para trocar a senha esquecida sem depender de e-mail
+- **Dados pessoais** — política de privacidade, exportação e exclusão da conta pelo próprio usuário
 - **Validação com Zod** — em todos os endpoints, com limite de 16 KB por requisição
 - **Verificação de origem** — nas requisições que alteram dados
 - **Rate limiting** — em login, cadastro, convite e troca de senha, contado no banco para valer em todas as instâncias
@@ -73,12 +74,25 @@ Acesse: [http://localhost:3000](http://localhost:3000)
 | Ana Silva | ana@demo.com | demo123 |
 | Carlos Oliveira | carlos@demo.com | demo123 |
 
+## Monitoramento
+
+O fluxo [Monitor](.github/workflows/monitor.yml) consulta `/api/health` de hora em hora. Se o site ou o banco caírem, ou se houver erro recente, ele falha e o GitHub avisa por e-mail. Os erros ficam agrupados na tabela `ErrorLog` por 30 dias:
+
+```sql
+SELECT "lastSeenAt", "count", "source", "path", "message" FROM "ErrorLog" ORDER BY "lastSeenAt" DESC;
+```
+
+O GitHub pausa agendamentos em repositórios sem atividade por 60 dias. Para reativar, use a aba Actions.
+
 ## Deploy
 
 O build roda `scripts/vercel-build.mjs`:
 
 - **Produção** aplica as migrações em `DATABASE_URL`.
 - **Preview** usa um banco descartável, definido em `PREVIEW_DATABASE_URL` e `PREVIEW_DIRECT_URL`, com a conta demo. Sem ele o build falha, para nunca tocar nos dados de produção.
+- **Desenvolvimento** (`vercel env pull`) recebe um terceiro banco. Os usuários de preview e desenvolvimento não têm permissão no banco de produção.
+
+Para enviar o link de nova senha por e-mail, defina `RESEND_API_KEY` e `EMAIL_FROM` em produção, com um domínio verificado no Resend.
 
 ## Estrutura do projeto
 

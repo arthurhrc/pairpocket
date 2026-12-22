@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { z } from "zod";
 import { getSession } from "./auth";
 import { getCurrentMonth, MONTH_RE } from "./dates";
+import { recordError } from "./error-log";
 import { getRateLimitKey, rateLimit } from "./rate-limit";
 import { PayloadTooLargeError, readBodyWithLimit } from "./sanitize";
 
@@ -31,6 +32,7 @@ export function route<P = Record<string, never>>(
         return NextResponse.json({ error: e.message }, { status: e.status, headers: e.headers });
       }
       console.error(`[api] ${req.method} ${req.nextUrl.pathname}`, e);
+      await recordError("server", `${req.method} ${req.nextUrl.pathname}`, e);
       return NextResponse.json({ error: "Erro interno. Tente novamente." }, { status: 500 });
     }
   };

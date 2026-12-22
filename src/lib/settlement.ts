@@ -29,14 +29,16 @@ export function settle(txs: SplitTx[], members: { id: string; name: string }[], 
 
   const owedTo = (id: string) =>
     sumCents(shared.filter((t) => t.userId === id).map((t) => t.amount - Math.round(t.amount * t.splitRatio!)));
-  const paidBy = (id: string) => sumCents(payments.filter((p) => p.fromUserId === id).map((p) => p.amount));
+  // Pagamentos de quem já saiu da carteira não contam para o par atual.
+  const current = payments.filter((p) => [a.id, b.id].includes(p.fromUserId) && [a.id, b.id].includes(p.toUserId));
+  const paidBy = (id: string) => sumCents(current.filter((p) => p.fromUserId === id).map((p) => p.amount));
   const net = owedTo(a.id) - owedTo(b.id) + paidBy(a.id) - paidBy(b.id);
   const [creditor, debtor] = net >= 0 ? [a, b] : [b, a];
 
   return {
     sharedTotal: sumCents(shared.map((t) => t.amount)),
     transfer: net === 0 ? null : { from: debtor, to: creditor, amount: Math.abs(net) },
-    payments: payments.map((p) => ({
+    payments: current.map((p) => ({
       id: p.id,
       from: p.fromUserId === a.id ? a : b,
       amount: p.amount,

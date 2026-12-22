@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { authedRoute } from "@/lib/api";
 import { daysInMonth, getCurrentMonth, monthRange, shiftMonth, todayISO } from "@/lib/dates";
 import { isDemo } from "@/lib/demo";
+import { isEmailEnabled } from "@/lib/email";
 import { expenseByCategory, totals } from "@/lib/finance";
 import { formatCurrency } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
@@ -31,7 +32,7 @@ export const GET = authedRoute(async (_req, { user }) => {
     prisma.budget.findMany({ where: { coupleId, month }, include: { category: { select: { name: true } } } }),
   ]);
 
-  if (!user.recoveryCodeHash && !isDemo(user)) {
+  if (!user.recoveryCodeHash && !isEmailEnabled() && !isDemo(user)) {
     notifications.push({
       id: "recovery-code",
       type: "security",
