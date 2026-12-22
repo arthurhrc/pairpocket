@@ -9,20 +9,21 @@ datasource db {
 }
 
 model User {
-  id               String              @id @default(cuid())
+  id               String               @id @default(cuid())
   name             String
-  email            String              @unique
+  email            String               @unique
   password         String
   /// Hash do código que permite trocar a senha esquecida
   recoveryCodeHash String?
   avatarUrl        String?
-  createdAt        DateTime            @default(now())
+  createdAt        DateTime             @default(now())
   coupleId         String?
-  couple           Couple?             @relation(fields: [coupleId], references: [id])
+  couple           Couple?              @relation(fields: [coupleId], references: [id])
   transactions     Transaction[]
   sessions         Session[]
-  paymentsMade     SettlementPayment[] @relation("paidBy")
-  paymentsReceived SettlementPayment[] @relation("paidTo")
+  resetTokens      PasswordResetToken[]
+  paymentsMade     SettlementPayment[]  @relation("paidBy")
+  paymentsReceived SettlementPayment[]  @relation("paidTo")
 }
 
 model Session {
@@ -141,4 +142,27 @@ model RateLimit {
   resetAt BigInt
 
   @@index([resetAt])
+}
+
+/// Link de nova senha enviado por e-mail. Guarda só o hash.
+model PasswordResetToken {
+  tokenHash String   @id
+  userId    String
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Erros inesperados, agrupados. O monitor avisa quando há algum recente.
+model ErrorLog {
+  fingerprint String   @id
+  source      String
+  path        String
+  message     String
+  count       Int      @default(1)
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  @@index([lastSeenAt])
 }
