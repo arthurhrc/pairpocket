@@ -27,6 +27,15 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   compress: true,
+  // O endereço antigo leva ao novo. A API fica de fora: tarefas agendadas não seguem redirecionamento.
+  redirects: async () => [
+    {
+      source: "/:path((?!api/).*)",
+      has: [{ type: "host", value: "pairpocket.vercel.app" }],
+      destination: "https://pairpocket.arthurcarvalho.dev/:path",
+      permanent: true,
+    },
+  ],
   images: { formats: ["image/avif", "image/webp"] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

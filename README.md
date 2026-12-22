@@ -2,7 +2,7 @@
 
 Sistema de controle financeiro para casais. Gerencie receitas, despesas e metas de economia juntos, de forma simples e transparente.
 
-**Demo em produção:** [pairpocket.vercel.app](https://pairpocket.vercel.app)
+**Demo em produção:** [pairpocket.arthurcarvalho.dev](https://pairpocket.arthurcarvalho.dev)
 
 ## Features
 
