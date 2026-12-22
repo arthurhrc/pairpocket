@@ -24,10 +24,13 @@ import { POST as joinCouple } from "@/app/api/couples/join/route";
 import { GET as getCouple, POST as createCouple } from "@/app/api/couples/route";
 import { GET as dashboard } from "@/app/api/dashboard/route";
 import { GET as listRecurring, POST as launchRecurring } from "@/app/api/recurring/route";
+import { DELETE as undoPayment } from "@/app/api/settlements/[id]/route";
+import { POST as paySettlement } from "@/app/api/settlements/route";
 import { DELETE as deleteTx, PATCH as patchTx } from "@/app/api/transactions/[id]/route";
 import { GET as listTx, POST as createTx } from "@/app/api/transactions/route";
 import { getCurrentMonth, shiftMonth, todayISO } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
 
 type Handler = (req: NextRequest, ctx: { params: Promise<never> }) => Promise<Response>;
 
@@ -65,6 +68,7 @@ const tx = (categoryId: string, extra: object = {}) => ({
 describe.skipIf(!process.env.TEST_DATABASE_URL)("API", () => {
   beforeEach(async () => {
     jar.clear();
+    await prisma.rateLimit.deleteMany();
     await prisma.transaction.deleteMany();
     await prisma.budget.deleteMany();
     await prisma.category.deleteMany();
@@ -149,7 +153,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("API", () => {
 
   it("recusa categoria com nome repetido", async () => {
     const { token } = await newWallet("ana@teste.com");
-    const res = await call(createCategory, { as: token, body: { name: "Lazer", icon: "🎬", color: "#ec4899" } });
+    const res = await call(createCategory, { as: token, body: { name: "Lazer", icon: "🎬", color: "#ec4899", type: "expense" } });
     expect(res.status).toBe(409);
   });
 
@@ -254,6 +258,39 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("API", () => {
     const stranger = await newWallet("caio@teste.com");
     const res = await call(createTx, { as: stranger.token, body: tx(stranger.categories[0].id, { paidBy: anaId }) });
     expect(res.status).toBe(400);
+  });
+
+  it("registra o acerto uma vez só, permite desfazer e isola por carteira", async () => {
+    const ana = await newWallet("ana@teste.com");
+    const bia = await newUser("bia@teste.com");
+    await call(joinCouple, { as: bia, body: { inviteCode: ana.inviteCode } });
+    await call(createTx, { as: ana.token, body: tx(ana.categories[0].id, { amount: 100, splitRatio: 0.5 }) });
+    const current = async () => (await call(dashboard, { as: ana.token, query: "month=2026-05" })).data.settlement;
+
+    const stale = await call(paySettlement, { as: bia, body: { month: "2026-05", amount: 40 } });
+    expect(stale.status).toBe(409);
+
+    const pay = () => call(paySettlement, { as: bia, body: { month: "2026-05", amount: 50 } });
+    const statuses = (await Promise.all([pay(), pay()])).map((r) => r.status).sort();
+    expect(statuses).toEqual([201, 409]);
+    const settled = await current();
+    expect(settled).toMatchObject({ transfer: null, payments: [{ amount: 50 }] });
+
+    const id = settled.payments[0].id;
+    const stranger = await newWallet("caio@teste.com");
+    expect((await call(undoPayment, { as: stranger.token, id })).status).toBe(404);
+    expect((await call(undoPayment, { as: ana.token, id })).status).toBe(204);
+    expect((await current()).transfer.amount).toBe(50);
+  });
+
+  it("limita tentativas mesmo quando chegam juntas", async () => {
+    const results = await Promise.all(Array.from({ length: 8 }, () => rateLimit("teste", 5, 60_000)));
+    expect(results.filter((r) => r.allowed)).toHaveLength(5);
+    expect((await rateLimit("outra", 5, 60_000)).allowed).toBe(true);
+
+    await rateLimit("curta", 1, 1);
+    await new Promise((r) => setTimeout(r, 10));
+    expect((await rateLimit("curta", 1, 60_000)).allowed).toBe(true);
   });
 
   it("lança recorrentes uma vez só", async () => {

@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toaster";
-import { isIncomeCategory } from "@/lib/categories";
 import { api, errorMessage } from "@/lib/client";
 import { toISODate, todayISO } from "@/lib/dates";
 import { amountToInput, parseAmount } from "@/lib/money";
@@ -63,7 +62,7 @@ export function TransactionForm({ categories, partners, userId, transaction, onS
   const categoryId = useWatch({ control, name: "categoryId" });
   const amount = useWatch({ control, name: "amount" });
 
-  const matching = categories.filter((c) => isIncomeCategory(c) === (type === "income"));
+  const matching = categories.filter((c) => c.type === type);
   const others = categories.filter((c) => !matching.includes(c));
   const categoryGroups = [
     { label: type === "income" ? "Receitas" : "Despesas", items: matching },
