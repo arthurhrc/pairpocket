@@ -21,6 +21,7 @@ export async function getSession() {
 
 export async function startSession(userId: string) {
   const token = createSessionToken();
+  await prisma.session.deleteMany({ where: { userId, expiresAt: { lt: new Date() } } });
   await prisma.session.create({
     data: { userId, token, expiresAt: new Date(Date.now() + SESSION_SECONDS * 1000) },
   });
