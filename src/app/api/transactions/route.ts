@@ -4,7 +4,7 @@ import { ApiError, coupleRoute, monthParam, parseBody } from "@/lib/api";
 import { monthRange } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import { transactionSchema } from "@/lib/schemas";
-import { transactionInclude } from "@/lib/transactions";
+import { assertMember, transactionInclude } from "@/lib/transactions";
 
 const PAGE_SIZE = 50;
 
@@ -39,13 +39,21 @@ export const GET = coupleRoute(async (req, { coupleId }) => {
 });
 
 export const POST = coupleRoute(async (req, { user, coupleId }) => {
-  const { date, ...data } = await parseBody(req, transactionSchema);
+  const { date, paidBy = user.id, splitRatio, ...data } = await parseBody(req, transactionSchema);
 
   const category = await prisma.category.findFirst({ where: { id: data.categoryId, coupleId } });
   if (!category) throw new ApiError(400, "Categoria inválida");
 
+  if (paidBy !== user.id) await assertMember(coupleId, paidBy);
+
   const transaction = await prisma.transaction.create({
-    data: { ...data, date: new Date(date), coupleId, userId: user.id },
+    data: {
+      ...data,
+      date: new Date(date),
+      splitRatio: data.type === "expense" ? splitRatio : null,
+      coupleId,
+      userId: paidBy,
+    },
     include: transactionInclude,
   });
   return NextResponse.json(transaction, { status: 201 });

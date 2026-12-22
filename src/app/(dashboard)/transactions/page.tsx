@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Trash2, Pencil, ArrowLeftRight, Download, Search } from "lucide-react";
+import { RecurringBanner } from "@/components/transactions/recurring-banner";
 import { TransactionDialog } from "@/components/transactions/transaction-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -136,6 +137,8 @@ export default function TransactionsPage() {
         </div>
       </div>
 
+      {month === getCurrentMonth() && <RecurringBanner onLaunched={load} />}
+
       <div className="grid gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
         <MonthPicker value={month} onChange={setMonth} />
         <div className="relative lg:w-56">
@@ -245,7 +248,12 @@ function TransactionRow({ tx, onEdit, onDelete }: RowProps) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-gray-900">{tx.description}</p>
           <p className="text-xs text-gray-500">{tx.category.name} • {formatDate(tx.date)} • {tx.user.name.split(" ")[0]}</p>
-          {tx.isRecurring && <Badge variant="secondary" className="mt-1">Recorrente</Badge>}
+          {(tx.isRecurring || tx.splitRatio !== null) && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {tx.isRecurring && <Badge variant="secondary">Recorrente</Badge>}
+              {tx.splitRatio !== null && <Badge>{tx.splitRatio === 0.5 ? "Meio a meio" : "Dividida"}</Badge>}
+            </div>
+          )}
         </div>
         <span className={`whitespace-nowrap font-semibold ${income ? "text-green-700" : "text-red-600"}`}>
           {income ? "+" : "-"}{formatCurrency(tx.amount)}

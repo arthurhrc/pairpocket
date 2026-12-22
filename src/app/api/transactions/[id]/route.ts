@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ApiError, coupleRoute, isPrismaError, parseBody } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { transactionSchema } from "@/lib/schemas";
-import { transactionInclude } from "@/lib/transactions";
+import { assertMember, transactionInclude } from "@/lib/transactions";
 
 type Params = { id: string };
 
@@ -12,17 +12,24 @@ function notFound(e: unknown): never {
 }
 
 export const PATCH = coupleRoute<Params>(async (req, { coupleId, params: { id } }) => {
-  const { date, ...data } = await parseBody(req, transactionSchema.partial());
+  const { date, paidBy, ...data } = await parseBody(req, transactionSchema.partial());
 
   if (data.categoryId) {
     const category = await prisma.category.findFirst({ where: { id: data.categoryId, coupleId } });
     if (!category) throw new ApiError(400, "Categoria inválida");
   }
 
+  if (paidBy) await assertMember(coupleId, paidBy);
+
   const updated = await prisma.transaction
     .update({
       where: { id, coupleId },
-      data: { ...data, ...(date && { date: new Date(date) }) },
+      data: {
+        ...data,
+        ...(date && { date: new Date(date) }),
+        ...(paidBy && { userId: paidBy }),
+        ...(data.type === "income" && { splitRatio: null }),
+      },
       include: transactionInclude,
     })
     .catch(notFound);

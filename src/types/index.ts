@@ -79,12 +79,26 @@ export interface DashboardData {
   monthlyData: MonthlyData[];
   recentTransactions: TransactionWithRelations[];
   insights: SpendingInsights;
+  /** Nulo enquanto a carteira tem só uma pessoa. */
+  settlement: Settlement | null;
 }
 
 export interface Goal {
   targetAmount: number;
   name: string | null;
   targetDate: string | null;
+}
+
+export interface Budget {
+  id: string;
+  categoryId: string;
+  limitAmount: number;
+}
+
+export interface Settlement {
+  sharedTotal: number;
+  /** Nulo quando as contas já estão equilibradas. */
+  transfer: { from: { id: string; name: string }; to: { id: string; name: string }; amount: number } | null;
 }
 
 export interface AppNotification {

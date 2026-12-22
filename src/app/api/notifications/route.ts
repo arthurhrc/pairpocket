@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { authedRoute } from "@/lib/api";
 import { daysInMonth, getCurrentMonth, monthRange, shiftMonth, todayISO } from "@/lib/dates";
-import { totals } from "@/lib/finance";
+import { expenseByCategory, totals } from "@/lib/finance";
+import { formatCurrency } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
+import { pendingRecurring } from "@/lib/recurring";
 import type { AppNotification } from "@/types";
 
 const MAX_RECURRING = 3;
+const BUDGET_WARNING = 0.8;
 
 export const GET = authedRoute(async (_req, { user }) => {
   const { coupleId } = user;
@@ -14,20 +17,40 @@ export const GET = authedRoute(async (_req, { user }) => {
   const month = getCurrentMonth();
   const notifications: AppNotification[] = [];
 
-  const [recurringLast, current, goal] = await Promise.all([
+  const [recurringLast, current, goal, budgets] = await Promise.all([
     prisma.transaction.findMany({
       where: { coupleId, isRecurring: true, date: monthRange(shiftMonth(month, -1)) },
       select: { id: true, description: true, type: true },
     }),
     prisma.transaction.findMany({
       where: { coupleId, date: monthRange(month) },
-      select: { description: true, type: true, amount: true },
+      select: { description: true, type: true, amount: true, date: true, categoryId: true, userId: true },
     }),
     prisma.goal.findUnique({ where: { coupleId_month: { coupleId, month } } }),
+    prisma.budget.findMany({ where: { coupleId, month }, include: { category: { select: { name: true } } } }),
   ]);
 
-  const launched = new Set(current.map((t) => t.description.toLowerCase()));
-  for (const tx of recurringLast.filter((t) => !launched.has(t.description.toLowerCase())).slice(0, MAX_RECURRING)) {
+  const spent = expenseByCategory(current);
+  for (const { id, categoryId, limitAmount, category } of budgets) {
+    const amount = spent[categoryId] ?? 0;
+    if (amount > limitAmount) {
+      notifications.push({
+        id: `budget-over-${id}`,
+        type: "overspending",
+        title: `${category.name} passou do orçamento`,
+        message: `Vocês gastaram ${formatCurrency(amount)} de ${formatCurrency(limitAmount)}.`,
+      });
+    } else if (amount >= limitAmount * BUDGET_WARNING) {
+      notifications.push({
+        id: `budget-near-${id}`,
+        type: "overspending",
+        title: `${category.name} perto do limite`,
+        message: `Restam ${formatCurrency(limitAmount - amount)} do orçamento do mês.`,
+      });
+    }
+  }
+
+  for (const tx of pendingRecurring(recurringLast, current).slice(0, MAX_RECURRING)) {
     notifications.push({
       id: `recurring-${month}-${tx.id}`,
       type: "recurring",

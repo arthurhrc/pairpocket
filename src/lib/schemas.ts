@@ -19,6 +19,8 @@ export const transactionSchema = z.object({
   date: z.string().refine(isValidISODate),
   categoryId: z.string().min(1).max(64),
   isRecurring: z.boolean().optional(),
+  paidBy: z.string().min(1).max(64).optional(),
+  splitRatio: z.number().min(0).max(1).nullable().optional(),
 });
 
 export const categorySchema = z.object({

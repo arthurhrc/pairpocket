@@ -10,6 +10,7 @@ import { FinancialInsights } from "@/components/dashboard/financial-insights";
 import { HealthScoreCard, computeHealthScore } from "@/components/dashboard/health-score";
 import { MoMComparison } from "@/components/dashboard/mom-comparison";
 import { PartnerBreakdown } from "@/components/dashboard/partner-breakdown";
+import { SettlementCard } from "@/components/dashboard/settlement-card";
 import { EmptyDashboard } from "@/components/dashboard/empty-dashboard";
 import { TransactionDialog } from "@/components/transactions/transaction-dialog";
 import { ErrorState } from "@/components/ui/error-state";
@@ -97,6 +98,8 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {data.settlement && !isEmpty && <SettlementCard settlement={data.settlement} />}
 
       {/* Analytics section — collapsible */}
       <div hidden={isEmpty}>

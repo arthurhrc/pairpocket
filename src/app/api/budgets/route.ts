@@ -1,21 +1,27 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiError, coupleRoute, monthParam, parseBody } from "@/lib/api";
+import { monthRange } from "@/lib/dates";
+import { expenseByCategory } from "@/lib/finance";
 import { prisma } from "@/lib/prisma";
 import { amountSchema, monthSchema } from "@/lib/schemas";
 
 const schema = z.object({
-  categoryId: z.string().min(1),
+  categoryId: z.string().min(1).max(64),
   month: monthSchema,
   limitAmount: amountSchema,
 });
 
 export const GET = coupleRoute(async (req, { coupleId }) => {
-  const budgets = await prisma.budget.findMany({
-    where: { coupleId, month: monthParam(req) },
-    include: { category: true },
-  });
-  return NextResponse.json(budgets);
+  const month = monthParam(req);
+  const [budgets, transactions] = await Promise.all([
+    prisma.budget.findMany({ where: { coupleId, month }, select: { id: true, categoryId: true, limitAmount: true } }),
+    prisma.transaction.findMany({
+      where: { coupleId, type: "expense", date: monthRange(month) },
+      select: { type: true, amount: true, date: true, categoryId: true, userId: true },
+    }),
+  ]);
+  return NextResponse.json({ budgets, spent: expenseByCategory(transactions) });
 });
 
 export const POST = coupleRoute(async (req, { coupleId }) => {
@@ -28,7 +34,6 @@ export const POST = coupleRoute(async (req, { coupleId }) => {
     where: { coupleId_categoryId_month: { coupleId, categoryId, month } },
     update: { limitAmount },
     create: { coupleId, categoryId, month, limitAmount },
-    include: { category: true },
   });
   return NextResponse.json(budget);
 });

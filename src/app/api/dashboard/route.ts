@@ -5,6 +5,7 @@ import {
   categoryAverages, expenseByCategory, inMonth, monthlySeries, percentDiff, summarizeCategories, totals,
 } from "@/lib/finance";
 import { prisma } from "@/lib/prisma";
+import { settle } from "@/lib/settlement";
 
 const RECENT_COUNT = 5;
 
@@ -47,6 +48,7 @@ export const GET = coupleRoute(async (req, { coupleId }) => {
       const { income, expense } = totals(transactions.filter((t) => t.userId === m.id));
       return { userId: m.id, name: m.name, income, expense };
     }),
+    settlement: settle(transactions, members),
     monthlyData: monthlySeries(history, month),
     recentTransactions: transactions.slice(0, RECENT_COUNT),
     insights: {
