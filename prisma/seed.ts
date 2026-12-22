@@ -10,6 +10,9 @@ const DEMO_USERS = [
 ];
 
 async function main() {
+  // Usado nos previews: só cria a demo quando o banco acabou de nascer.
+  if (process.argv.includes("--if-empty") && (await prisma.user.count()) > 0) return;
+
   const realUsers = await prisma.user.count({ where: { email: { notIn: DEMO_USERS.map((u) => u.email) } } });
   if (realUsers > 0) {
     throw new Error(`O banco tem ${realUsers} usuário(s) além da demo. O seed apaga tudo, então foi cancelado.`);
