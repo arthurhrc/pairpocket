@@ -85,8 +85,42 @@ function WalletCard({ couple, userId, onChanged }: { couple: Couple; userId: str
             <Button variant="ghost" className="w-full" onClick={renewCode} disabled={busy}>Gerar outro código</Button>
           </div>
         )}
+        {!isFull && <JoinForm />}
       </CardContent>
     </Card>
+  );
+}
+
+/** Para quando os dois criaram uma carteira cada um antes de se vincularem. */
+function JoinForm() {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [joining, setJoining] = useState(false);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setJoining(true);
+    setError("");
+    try {
+      await api("/api/couples/join", { method: "POST", body: { inviteCode: code.trim() } });
+      // Tudo na tela era da carteira antiga.
+      window.location.reload();
+    } catch (e) {
+      setError(errorMessage(e));
+      setJoining(false);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-1.5 border-t border-gray-100 pt-5" noValidate>
+      <Label htmlFor="join-code">Seu par já tem uma carteira?</Label>
+      <div className="flex gap-2">
+        <Input id="join-code" autoComplete="off" autoCapitalize="characters" maxLength={64} placeholder="Código de convite" value={code} onChange={(e) => setCode(e.target.value)} />
+        <Button type="submit" variant="outline" disabled={joining || !code.trim()}>{joining ? "Entrando..." : "Entrar"}</Button>
+      </div>
+      <p className="text-xs text-gray-500">Esta carteira é descartada. Só funciona se ela não tiver lançamentos.</p>
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    </form>
   );
 }
 
