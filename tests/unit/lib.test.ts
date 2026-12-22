@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { transactionsToCSV } from "@/lib/export";
-import { generateInviteCode, inviteCodeVariants } from "@/lib/invite";
+import { generateInviteCode, generateRecoveryCode, hashRecoveryCode, inviteCodeVariants } from "@/lib/codes";
 import { getInitials } from "@/lib/utils";
 import { proxy } from "@/proxy";
 import type { TransactionWithRelations } from "@/types";
@@ -13,6 +13,15 @@ describe("convite", () => {
 
   it("procura o código em maiúsculas e minúsculas", () => {
     expect(inviteCodeVariants(" aB2 ")).toEqual(["aB2", "ab2", "AB2"]);
+  });
+});
+
+describe("código de recuperação", () => {
+  it("aceita o código sem hífens, com espaços e em minúsculas", () => {
+    const code = generateRecoveryCode();
+    expect(code).toMatch(/^([2-9A-HJKMNP-Z]{5}-){3}[2-9A-HJKMNP-Z]{5}$/);
+    expect(hashRecoveryCode(` ${code.toLowerCase().replaceAll("-", " ")} `)).toBe(hashRecoveryCode(code));
+    expect(hashRecoveryCode(generateRecoveryCode())).not.toBe(hashRecoveryCode(code));
   });
 });
 

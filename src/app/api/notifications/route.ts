@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authedRoute } from "@/lib/api";
 import { daysInMonth, getCurrentMonth, monthRange, shiftMonth, todayISO } from "@/lib/dates";
+import { isDemo } from "@/lib/demo";
 import { expenseByCategory, totals } from "@/lib/finance";
 import { formatCurrency } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
@@ -29,6 +30,15 @@ export const GET = authedRoute(async (_req, { user }) => {
     prisma.goal.findUnique({ where: { coupleId_month: { coupleId, month } } }),
     prisma.budget.findMany({ where: { coupleId, month }, include: { category: { select: { name: true } } } }),
   ]);
+
+  if (!user.recoveryCodeHash && !isDemo(user)) {
+    notifications.push({
+      id: "recovery-code",
+      type: "security",
+      title: "Gere seu código de recuperação",
+      message: "Sem ele, não há como voltar a entrar se você esquecer a senha. Fica em Configurações.",
+    });
+  }
 
   const spent = expenseByCategory(current);
   for (const { id, categoryId, limitAmount, category } of budgets) {

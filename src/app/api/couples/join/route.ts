@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiError, authedRoute, enforceRateLimit, isPrismaError, parseBody } from "@/lib/api";
-import { inviteCodeVariants } from "@/lib/invite";
+import { inviteCodeVariants } from "@/lib/codes";
 import { prisma } from "@/lib/prisma";
 
 const schema = z.object({ inviteCode: z.string().trim().min(1).max(64) });

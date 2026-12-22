@@ -13,7 +13,9 @@ vi.mock("next/headers", () => ({
 import { POST as login } from "@/app/api/auth/login/route";
 import { GET as me, PATCH as updateMe } from "@/app/api/auth/me/route";
 import { POST as changePassword } from "@/app/api/auth/password/route";
+import { POST as createRecovery } from "@/app/api/auth/recovery-code/route";
 import { POST as register } from "@/app/api/auth/register/route";
+import { POST as resetPassword } from "@/app/api/auth/reset/route";
 import { DELETE as deleteBudget } from "@/app/api/budgets/[id]/route";
 import { POST as copyBudgets } from "@/app/api/budgets/copy/route";
 import { GET as listBudgets, POST as saveBudget } from "@/app/api/budgets/route";
@@ -35,13 +37,13 @@ import { rateLimit } from "@/lib/rate-limit";
 type Handler = (req: NextRequest, ctx: { params: Promise<never> }) => Promise<Response>;
 
 let ip = 0;
-async function call(handler: unknown, options: { body?: unknown; query?: string; id?: string; as?: string } = {}) {
+async function call(handler: unknown, options: { body?: unknown; query?: string; id?: string; as?: string; ip?: string } = {}) {
   if (options.as !== undefined) jar.set("session_token", options.as);
   const req = new NextRequest(`http://localhost/api${options.query ? `?${options.query}` : ""}`, {
     method: options.body === undefined ? "GET" : "POST",
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
     // Um IP por chamada, para o rate limit não interferir entre os testes.
-    headers: { "x-forwarded-for": `10.0.0.${ip++}` },
+    headers: { "x-forwarded-for": options.ip ?? `10.0.0.${ip++}` },
   });
   const res = await (handler as Handler)(req, { params: Promise.resolve({ id: options.id } as never) });
   return { status: res.status, data: res.status === 204 ? null : await res.json() };
@@ -195,10 +197,58 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("API", () => {
     expect((await call(login, { body: { email: "ana@teste.com", password: "segredo2" } })).status).toBe(200);
   });
 
+  it("recupera o acesso com um código de uso único", async () => {
+    const old = await newUser("ana@teste.com");
+    expect((await call(createRecovery, { body: { password: "errada" } })).status).toBe(400);
+    const first = (await call(createRecovery, { body: { password: "segredo1" } })).data.code;
+    const code = (await call(createRecovery, { body: { password: "segredo1" } })).data.code;
+    expect((await call(me, { as: old })).data).toMatchObject({ hasRecoveryCode: true });
+    expect(JSON.stringify((await call(me, { as: old })).data)).not.toContain("recoveryCodeHash");
+
+    const reset = (c: string, email = "ana@teste.com") =>
+      call(resetPassword, { body: { email, code: c, newPassword: "segredo2" } });
+    expect((await reset(first)).status).toBe(400);
+    expect((await reset(code, "outra@teste.com")).status).toBe(400);
+
+    const statuses = (await Promise.all([reset(code), reset(code)])).map((r) => r.status).sort();
+    expect(statuses).toEqual([200, 400]);
+    expect((await call(me, { as: old })).status).toBe(401);
+    expect((await call(login, { body: { email: "ana@teste.com", password: "segredo2" } })).status).toBe(200);
+  });
+
+  it("guarda só o hash do código e não revela se o e-mail existe", async () => {
+    await newUser("ana@teste.com");
+    const { code } = (await call(createRecovery, { body: { password: "segredo1" } })).data;
+    const saved = await prisma.user.findUniqueOrThrow({ where: { email: "ana@teste.com" } });
+    expect(saved.recoveryCodeHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(saved)).not.toContain(code);
+
+    const attempt = (email: string) => call(resetPassword, { body: { email, code: "ERRADO", newPassword: "segredo2" } });
+    expect(await attempt("ana@teste.com")).toEqual(await attempt("ninguem@teste.com"));
+  });
+
+  it("bloqueia tentativas seguidas de recuperação", async () => {
+    const statuses = [];
+    for (let i = 0; i < 6; i++) {
+      const body = { email: "ana@teste.com", code: "ERRADO", newPassword: "segredo2" };
+      statuses.push((await call(resetPassword, { ip: "203.0.113.7", body })).status);
+    }
+    expect(statuses).toEqual([400, 400, 400, 400, 400, 429]);
+  });
+
+  it("não troca senha de quem não gerou código", async () => {
+    await newUser("ana@teste.com");
+    for (const code of ["", " ", "-", "null"]) {
+      const res = await call(resetPassword, { body: { email: "ana@teste.com", code, newPassword: "invasor1" } });
+      expect(res.status, JSON.stringify(code)).toBe(400);
+    }
+  });
+
   it("protege a conta demo, que é pública", async () => {
     const demo = await newUser("ana@demo.com");
     expect((await call(updateMe, { as: demo, body: { name: "Invasor" } })).status).toBe(403);
     expect((await call(changePassword, { body: { currentPassword: "segredo1", newPassword: "segredo2" } })).status).toBe(403);
+    expect((await call(createRecovery, { body: { password: "segredo1" } })).status).toBe(403);
   });
 
   it("preenche os meses vazios da demo, sem duplicar nem tocar em outras carteiras", async () => {

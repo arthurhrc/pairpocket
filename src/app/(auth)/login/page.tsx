@@ -62,7 +62,10 @@ export default function LoginPage() {
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="password">Senha</Label>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="password">Senha</Label>
+            <Link href="/forgot" className="text-sm font-medium text-indigo-600 hover:underline">Esqueci minha senha</Link>
+          </div>
           <Input
             id="password"
             type="password"
