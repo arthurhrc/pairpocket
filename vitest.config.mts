@@ -9,6 +9,8 @@ export default defineConfig({
     environment: "node",
     globals: true,
     testTimeout: 30_000,
+    // Os arquivos de integração dividem o mesmo banco.
+    fileParallelism: false,
     env: testDatabase ? { DATABASE_URL: testDatabase, DIRECT_URL: testDatabase } : {},
   },
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },

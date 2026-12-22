@@ -193,6 +193,7 @@ export default function LandingPage() {
               arthurhrc
             </a>
           </p>
+          <Link href="/privacidade" className="inline-flex min-h-11 items-center hover:text-gray-600">Política de privacidade</Link>
         </div>
       </footer>
     </div>

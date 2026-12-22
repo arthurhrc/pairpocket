@@ -81,7 +81,11 @@ export default function RegisterPage() {
           {loading ? "Criando conta..." : "Criar conta"}
         </Button>
       </form>
-      <div className="mt-6 text-center text-sm text-gray-500">
+      <p className="mt-4 text-center text-xs text-gray-500">
+        Ao criar a conta, você concorda com a{" "}
+        <Link href="/privacidade" className="font-medium text-indigo-600 hover:underline">política de privacidade</Link>.
+      </p>
+      <div className="mt-4 text-center text-sm text-gray-500">
         Já tem conta?{" "}
         <Link href="/login" className="font-medium text-indigo-600 hover:underline">Entrar</Link>
       </div>

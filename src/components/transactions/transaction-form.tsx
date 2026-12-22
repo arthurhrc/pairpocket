@@ -82,7 +82,7 @@ export function TransactionForm({ categories, partners, userId, transaction, onS
     try {
       await api(transaction ? `/api/transactions/${transaction.id}` : "/api/transactions", {
         method: transaction ? "PATCH" : "POST",
-        body: { ...data, amount: parseAmount(data.amount), paidBy: split.paidBy, splitRatio },
+        body: { ...data, amount: parseAmount(data.amount), splitRatio, paidBy: split.paidBy === transaction?.userId ? undefined : split.paidBy },
       });
       toast({ title: transaction ? "Transação atualizada!" : "Transação salva!", variant: "success" });
       onSaved();

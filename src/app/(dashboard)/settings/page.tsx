@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { InviteShare } from "@/components/onboarding/invite-share";
+import { AccountCard } from "@/components/settings/account-card";
 import { RecoveryCard } from "@/components/settings/recovery-card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -37,8 +38,9 @@ export default function SettingsPage() {
         <>
           <WalletCard couple={couple.data} userId={user.data.id} onChanged={couple.reload} />
           <ProfileCard user={user.data} onSaved={couple.reload} />
-          <RecoveryCard hasCode={user.data.hasRecoveryCode} />
+          <RecoveryCard hasCode={user.data.hasRecoveryCode} emailRecovery={user.data.emailRecovery} />
           <PasswordCard />
+          <AccountCard partnerName={couple.data.members.find((m) => m.id !== user.data?.id)?.name.split(" ")[0]} />
         </>
       )}
     </div>

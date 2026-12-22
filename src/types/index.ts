@@ -16,6 +16,8 @@ export interface UserSession {
   avatarUrl?: string | null;
   coupleId?: string | null;
   hasRecoveryCode: boolean;
+  /** Se dá para receber um link de nova senha por e-mail. */
+  emailRecovery: boolean;
 }
 
 export interface TransactionWithRelations {

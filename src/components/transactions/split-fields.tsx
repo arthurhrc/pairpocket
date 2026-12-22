@@ -52,7 +52,7 @@ export function SplitFields({ isExpense, amount, partners, value, onChange }: Pr
         <div className="space-y-1.5">
           <Label htmlFor="tx-paid-by">{isExpense ? "Quem pagou" : "Quem recebeu"}</Label>
           <Select value={value.paidBy} onValueChange={(paidBy) => onChange({ ...value, paidBy })}>
-            <SelectTrigger id="tx-paid-by"><SelectValue /></SelectTrigger>
+            <SelectTrigger id="tx-paid-by"><SelectValue placeholder="Ex-membro" /></SelectTrigger>
             <SelectContent>
               {partners.map((p) => <SelectItem key={p.userId} value={p.userId}>{p.name}</SelectItem>)}
             </SelectContent>

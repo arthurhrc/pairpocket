@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/toaster";
 import { api, errorMessage, MUTATION_EVENT } from "@/lib/client";
 
-export function RecoveryCard({ hasCode }: { hasCode: boolean }) {
+export function RecoveryCard({ hasCode, emailRecovery }: { hasCode: boolean; emailRecovery: boolean }) {
   const { toast } = useToast();
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -47,7 +47,7 @@ export function RecoveryCard({ hasCode }: { hasCode: boolean }) {
       <CardHeader>
         <CardTitle>Código de recuperação</CardTitle>
         <CardDescription>
-          É a única forma de voltar a entrar se você esquecer a senha. Guarde em um lugar seguro, fora deste aparelho.
+          {emailRecovery ? "Troca a senha esquecida mesmo sem acesso ao seu e-mail." : "É a única forma de voltar a entrar se você esquecer a senha."} Guarde em um lugar seguro, fora deste aparelho.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
