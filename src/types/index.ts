@@ -5,6 +5,7 @@ export interface Category {
   name: string;
   icon: string;
   color: string;
+  type: TransactionType;
   isDefault: boolean;
 }
 
@@ -100,6 +101,7 @@ export interface Settlement {
   sharedTotal: number;
   /** Nulo quando as contas já estão equilibradas. */
   transfer: { from: { id: string; name: string }; to: { id: string; name: string }; amount: number } | null;
+  payments: { id: string; from: { id: string; name: string }; amount: number; createdAt: string }[];
 }
 
 export interface AppNotification {

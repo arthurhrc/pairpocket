@@ -99,7 +99,9 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      {data.settlement && !isEmpty && <SettlementCard settlement={data.settlement} />}
+      {data.settlement && !isEmpty && (
+        <SettlementCard settlement={data.settlement} month={month} onChanged={reload} />
+      )}
 
       {/* Analytics section — collapsible */}
       <div hidden={isEmpty}>

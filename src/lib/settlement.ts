@@ -1,6 +1,14 @@
 import { sumCents } from "./money";
 import type { Settlement } from "@/types";
 
+interface Payment {
+  id: string;
+  fromUserId: string;
+  toUserId: string;
+  amount: number;
+  createdAt: Date;
+}
+
 interface SplitTx {
   type: string;
   amount: number;
@@ -11,21 +19,29 @@ interface SplitTx {
 
 /**
  * Calcula quem deve a quem no período. Só entram despesas marcadas como divididas:
- * quem pagou tem a receber a parte que cabe à outra pessoa.
+ * quem pagou tem a receber a parte que cabe à outra pessoa. Pagamentos já feitos abatem a
+ * dívida e, se as despesas mudarem depois, a diferença aparece para um lado ou para o outro.
  */
-export function settle(txs: SplitTx[], members: { id: string; name: string }[]): Settlement | null {
+export function settle(txs: SplitTx[], members: { id: string; name: string }[], payments: Payment[] = []): Settlement | null {
   if (members.length !== 2) return null;
   const [a, b] = members;
   const shared = txs.filter((t) => t.type === "expense" && t.splitRatio !== null);
 
   const owedTo = (id: string) =>
     sumCents(shared.filter((t) => t.userId === id).map((t) => t.amount - Math.round(t.amount * t.splitRatio!)));
-  const net = sumCents([owedTo(a.id), -owedTo(b.id)]);
+  const paidBy = (id: string) => sumCents(payments.filter((p) => p.fromUserId === id).map((p) => p.amount));
+  const net = owedTo(a.id) - owedTo(b.id) + paidBy(a.id) - paidBy(b.id);
   const [creditor, debtor] = net >= 0 ? [a, b] : [b, a];
 
   return {
     sharedTotal: sumCents(shared.map((t) => t.amount)),
     transfer: net === 0 ? null : { from: debtor, to: creditor, amount: Math.abs(net) },
+    payments: payments.map((p) => ({
+      id: p.id,
+      from: p.fromUserId === a.id ? a : b,
+      amount: p.amount,
+      createdAt: p.createdAt.toISOString(),
+    })),
   };
 }
 
