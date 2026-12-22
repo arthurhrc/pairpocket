@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const PROTECTED_PATHS = ["/dashboard", "/transactions", "/categories", "/goals"];
+const PROTECTED_PATHS = ["/dashboard", "/transactions", "/categories", "/goals", "/budgets"];
 
 function isSameOrigin(req: NextRequest): boolean {
   const origin = req.headers.get("origin");

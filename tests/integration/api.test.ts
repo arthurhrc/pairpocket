@@ -12,11 +12,15 @@ vi.mock("next/headers", () => ({
 
 import { POST as login } from "@/app/api/auth/login/route";
 import { POST as register } from "@/app/api/auth/register/route";
+import { DELETE as deleteBudget } from "@/app/api/budgets/[id]/route";
+import { POST as copyBudgets } from "@/app/api/budgets/copy/route";
+import { GET as listBudgets, POST as saveBudget } from "@/app/api/budgets/route";
 import { DELETE as deleteCategory } from "@/app/api/categories/[id]/route";
 import { GET as listCategories, POST as createCategory } from "@/app/api/categories/route";
 import { POST as joinCouple } from "@/app/api/couples/join/route";
 import { GET as getCouple, POST as createCouple } from "@/app/api/couples/route";
 import { GET as dashboard } from "@/app/api/dashboard/route";
+import { GET as listRecurring, POST as launchRecurring } from "@/app/api/recurring/route";
 import { DELETE as deleteTx, PATCH as patchTx } from "@/app/api/transactions/[id]/route";
 import { GET as listTx, POST as createTx } from "@/app/api/transactions/route";
 import { prisma } from "@/lib/prisma";
@@ -166,6 +170,61 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("API", () => {
     await call(deleteTx, { as: bia.token, id: data.id });
     expect((await call(joinCouple, { as: bia.token, body: { inviteCode: ana.inviteCode } })).status).toBe(200);
     expect(await prisma.couple.count()).toBe(1);
+  });
+
+  it("divide despesas e calcula o acerto", async () => {
+    const ana = await newWallet("ana@teste.com");
+    const bia = await newUser("bia@teste.com");
+    await call(joinCouple, { as: bia, body: { inviteCode: ana.inviteCode } });
+    const { data: couple } = await call(getCouple, { as: ana.token });
+    const [anaId, biaId] = couple.members.map((m: { id: string }) => m.id);
+    const id = ana.categories[0].id;
+
+    await call(createTx, { as: ana.token, body: tx(id, { amount: 100, splitRatio: 0.5 }) });
+    const other = await call(createTx, { as: ana.token, body: tx(id, { amount: 40, splitRatio: 0.5, paidBy: biaId }) });
+    expect(other.data.userId).toBe(biaId);
+
+    const { data } = await call(dashboard, { query: "month=2026-05" });
+    expect(data.settlement).toMatchObject({ sharedTotal: 140, transfer: { from: { id: biaId }, to: { id: anaId }, amount: 30 } });
+
+    // Receita não se divide, nem quando uma despesa dividida é convertida.
+    expect((await call(patchTx, { id: other.data.id, body: { type: "income" } })).data.splitRatio).toBeNull();
+
+    const stranger = await newWallet("caio@teste.com");
+    const res = await call(createTx, { as: stranger.token, body: tx(stranger.categories[0].id, { paidBy: anaId }) });
+    expect(res.status).toBe(400);
+  });
+
+  it("lança recorrentes uma vez só", async () => {
+    const { token, categories } = await newWallet("ana@teste.com");
+    await call(createTx, { as: token, body: tx(categories[0].id, { isRecurring: true, description: "Aluguel" }) });
+
+    const { data: pending } = await call(listRecurring, { query: "month=2026-06" });
+    expect(pending).toMatchObject([{ description: "Aluguel", date: "2026-06-30" }]);
+
+    const body = { month: "2026-06", ids: [pending[0].id] };
+    expect((await call(launchRecurring, { body })).data.created).toBe(1);
+    expect((await call(launchRecurring, { body })).data.created).toBe(0);
+    expect((await call(listTx, { query: "month=2026-06" })).data.total).toBe(1);
+  });
+
+  it("controla orçamentos por carteira e copia do mês anterior", async () => {
+    const { token, categories } = await newWallet("ana@teste.com");
+    const categoryId = categories[0].id;
+    await call(createTx, { as: token, body: tx(categoryId) });
+    await call(saveBudget, { as: token, body: { categoryId, month: "2026-05", limitAmount: 80 } });
+    const saved = await call(saveBudget, { as: token, body: { categoryId, month: "2026-05", limitAmount: 90 } });
+
+    const { data } = await call(listBudgets, { query: "month=2026-05" });
+    expect(data).toMatchObject({ budgets: [{ limitAmount: 90 }], spent: { [categoryId]: 100 } });
+
+    expect((await call(copyBudgets, { body: { month: "2026-06" } })).data.created).toBe(1);
+    expect((await call(copyBudgets, { body: { month: "2026-06" } })).data.created).toBe(0);
+    expect((await call(copyBudgets, { body: { month: "2026-09" } })).status).toBe(404);
+
+    const other = await newWallet("bia@teste.com");
+    expect((await call(deleteBudget, { as: other.token, id: saved.data.id })).status).toBe(404);
+    expect((await call(deleteBudget, { as: token, id: saved.data.id })).status).toBe(204);
   });
 
   it("resume o mês no dashboard", async () => {
