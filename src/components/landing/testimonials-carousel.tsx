@@ -60,7 +60,7 @@ export function TestimonialsCarousel() {
               <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
             ))}
           </div>
-          <p className="mb-6 text-base leading-relaxed text-gray-600">"{t.text}"</p>
+          <p className="mb-6 text-base leading-relaxed text-gray-600">&ldquo;{t.text}&rdquo;</p>
           <div className="flex items-center gap-3">
             <div className="flex -space-x-2">
               {t.initials.map((initial, i) => (

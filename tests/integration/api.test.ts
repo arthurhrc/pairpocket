@@ -1,0 +1,185 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined),
+    set: (name: string, value: string) => void jar.set(name, value),
+    delete: (name: string) => void jar.delete(name),
+  }),
+}));
+
+import { POST as login } from "@/app/api/auth/login/route";
+import { POST as register } from "@/app/api/auth/register/route";
+import { DELETE as deleteCategory } from "@/app/api/categories/[id]/route";
+import { GET as listCategories, POST as createCategory } from "@/app/api/categories/route";
+import { POST as joinCouple } from "@/app/api/couples/join/route";
+import { GET as getCouple, POST as createCouple } from "@/app/api/couples/route";
+import { GET as dashboard } from "@/app/api/dashboard/route";
+import { DELETE as deleteTx, PATCH as patchTx } from "@/app/api/transactions/[id]/route";
+import { GET as listTx, POST as createTx } from "@/app/api/transactions/route";
+import { prisma } from "@/lib/prisma";
+
+type Handler = (req: NextRequest, ctx: { params: Promise<never> }) => Promise<Response>;
+
+let ip = 0;
+async function call(handler: unknown, options: { body?: unknown; query?: string; id?: string; as?: string } = {}) {
+  if (options.as !== undefined) jar.set("session_token", options.as);
+  const req = new NextRequest(`http://localhost/api${options.query ? `?${options.query}` : ""}`, {
+    method: options.body === undefined ? "GET" : "POST",
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    // Um IP por chamada, para o rate limit não interferir entre os testes.
+    headers: { "x-forwarded-for": `10.0.0.${ip++}` },
+  });
+  const res = await (handler as Handler)(req, { params: Promise.resolve({ id: options.id } as never) });
+  return { status: res.status, data: res.status === 204 ? null : await res.json() };
+}
+
+async function newUser(email: string) {
+  jar.clear();
+  const res = await call(register, { body: { name: "Pessoa Teste", email, password: "segredo1" } });
+  expect(res.status).toBe(201);
+  return jar.get("session_token")!;
+}
+
+async function newWallet(email: string) {
+  const token = await newUser(email);
+  const { data } = await call(createCouple, { body: {}, as: token });
+  const { data: categories } = await call(listCategories, { as: token });
+  return { token, inviteCode: data.inviteCode as string, categories: categories as { id: string; name: string }[] };
+}
+
+const tx = (categoryId: string, extra: object = {}) => ({
+  type: "expense", amount: 100, description: "Mercado", date: "2026-05-31", categoryId, ...extra,
+});
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("API", () => {
+  beforeEach(async () => {
+    jar.clear();
+    await prisma.transaction.deleteMany();
+    await prisma.budget.deleteMany();
+    await prisma.category.deleteMany();
+    await prisma.user.deleteMany();
+    await prisma.couple.deleteMany();
+  });
+
+  it("login ignora maiúsculas e espaços no e-mail", async () => {
+    await newUser("ana@teste.com");
+    const ok = await call(login, { body: { email: " Ana@Teste.com ", password: "segredo1" } });
+    expect(ok.status).toBe(200);
+    const wrong = await call(login, { body: { email: "ana@teste.com", password: "errada" } });
+    expect(wrong.status).toBe(401);
+  });
+
+  it("recusa e-mail duplicado", async () => {
+    await newUser("ana@teste.com");
+    const res = await call(register, { body: { name: "Outra", email: "ANA@teste.com", password: "segredo1" } });
+    expect(res.status).toBe(409);
+  });
+
+  it("exige sessão", async () => {
+    expect((await call(listTx)).status).toBe(401);
+  });
+
+  it("cria, edita, lista e exclui transação", async () => {
+    const { token, categories } = await newWallet("ana@teste.com");
+    const created = await call(createTx, { as: token, body: tx(categories[0].id) });
+    expect(created.status).toBe(201);
+
+    const patched = await call(patchTx, { id: created.data.id, body: { amount: 55.555, isRecurring: true } });
+    expect(patched.data).toMatchObject({ amount: 55.56, isRecurring: true, description: "Mercado" });
+
+    // O último dia do mês pertence ao próprio mês, em qualquer fuso.
+    expect((await call(listTx, { query: "month=2026-05" })).data.total).toBe(1);
+    expect((await call(listTx, { query: "month=2026-06" })).data.total).toBe(0);
+    expect((await call(listTx, { query: "month=2026-05&q=merc" })).data.total).toBe(1);
+
+    expect((await call(deleteTx, { id: created.data.id })).status).toBe(200);
+    expect((await call(deleteTx, { id: created.data.id })).status).toBe(404);
+  });
+
+  it("rejeita transação inválida", async () => {
+    const { token, categories } = await newWallet("ana@teste.com");
+    for (const extra of [{ amount: 0 }, { amount: 0.001 }, { date: "2026-02-31" }, { description: "<b></b>" }, { categoryId: "x" }]) {
+      const res = await call(createTx, { as: token, body: tx(categories[0].id, extra) });
+      expect(res.status, JSON.stringify(extra)).toBe(400);
+    }
+  });
+
+  it("pagina sem repetir nem pular itens", async () => {
+    const { token, categories } = await newWallet("ana@teste.com");
+    for (let i = 0; i < 60; i++) await call(createTx, { as: token, body: tx(categories[0].id) });
+    const first = await call(listTx, { query: "month=2026-05&page=0" });
+    const second = await call(listTx, { query: "month=2026-05&page=1" });
+    const ids = [...first.data.data, ...second.data.data].map((t: { id: string }) => t.id);
+    expect(new Set(ids).size).toBe(60);
+    expect(second.data.hasMore).toBe(false);
+  });
+
+  it("isola os dados entre carteiras", async () => {
+    const a = await newWallet("ana@teste.com");
+    const b = await newWallet("bia@teste.com");
+    const { data } = await call(createTx, { as: a.token, body: tx(a.categories[0].id) });
+
+    expect((await call(patchTx, { as: b.token, id: data.id, body: { amount: 1 } })).status).toBe(404);
+    expect((await call(deleteTx, { as: b.token, id: data.id })).status).toBe(404);
+    expect((await call(createTx, { as: b.token, body: tx(a.categories[0].id) })).status).toBe(400);
+    expect((await call(deleteCategory, { as: b.token, id: a.categories[0].id })).status).toBe(404);
+  });
+
+  it("excluir categoria em uso exige destino e move os lançamentos", async () => {
+    const { token, categories } = await newWallet("ana@teste.com");
+    const [from, to] = categories;
+    await call(createTx, { as: token, body: tx(from.id) });
+
+    expect((await call(deleteCategory, { id: from.id })).status).toBe(409);
+    expect((await call(deleteCategory, { id: from.id, query: `moveTo=${from.id}` })).status).toBe(400);
+    expect((await call(deleteCategory, { id: from.id, query: `moveTo=${to.id}` })).status).toBe(204);
+    expect((await call(listTx, { query: `categoryId=${to.id}` })).data.total).toBe(1);
+  });
+
+  it("recusa categoria com nome repetido", async () => {
+    const { token } = await newWallet("ana@teste.com");
+    const res = await call(createCategory, { as: token, body: { name: "Lazer", icon: "🎬", color: "#ec4899" } });
+    expect(res.status).toBe(409);
+  });
+
+  it("aceita o código de convite em minúsculas e limita a dois membros", async () => {
+    const ana = await newWallet("ana@teste.com");
+    const bia = await newUser("bia@teste.com");
+    expect((await call(joinCouple, { as: bia, body: { inviteCode: ana.inviteCode.toLowerCase() } })).status).toBe(200);
+    expect((await call(getCouple, { as: bia })).data.members).toHaveLength(2);
+
+    const caio = await newUser("caio@teste.com");
+    expect((await call(joinCouple, { as: caio, body: { inviteCode: ana.inviteCode } })).status).toBe(409);
+  });
+
+  it("trocar de carteira descarta a vazia, mas nunca uma com lançamentos", async () => {
+    const ana = await newWallet("ana@teste.com");
+    const bia = await newWallet("bia@teste.com");
+    const { data } = await call(createTx, { as: bia.token, body: tx(bia.categories[0].id) });
+
+    expect((await call(joinCouple, { as: bia.token, body: { inviteCode: ana.inviteCode } })).status).toBe(409);
+    expect((await call(listTx, { as: bia.token })).data.total).toBe(1);
+
+    await call(deleteTx, { as: bia.token, id: data.id });
+    expect((await call(joinCouple, { as: bia.token, body: { inviteCode: ana.inviteCode } })).status).toBe(200);
+    expect(await prisma.couple.count()).toBe(1);
+  });
+
+  it("resume o mês no dashboard", async () => {
+    const { token, categories } = await newWallet("ana@teste.com");
+    const id = categories[0].id;
+    await call(createTx, { as: token, body: tx(id, { amount: 0.1 }) });
+    await call(createTx, { as: token, body: tx(id, { amount: 0.2 }) });
+    await call(createTx, { as: token, body: tx(id, { type: "income", amount: 1000 }) });
+    await call(createTx, { as: token, body: tx(id, { amount: 0.1, date: "2026-04-01" }) });
+
+    const { data } = await call(dashboard, { query: "month=2026-05" });
+    expect(data).toMatchObject({ totalIncome: 1000, totalExpense: 0.3, balance: 999.7 });
+    expect(data.monthlyData).toHaveLength(6);
+    expect(data.insights).toMatchObject({ expenseDiff: 200, incomeDiff: null, prevMonthExpense: 0.1 });
+    expect(data.byCategory[0]).toMatchObject({ total: 0.3, isOverspending: true });
+  });
+});

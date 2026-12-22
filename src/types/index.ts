@@ -21,23 +21,15 @@ export interface TransactionWithRelations {
   type: TransactionType;
   amount: number;
   description: string;
-  date: Date;
+  date: string;
   isRecurring: boolean;
   splitRatio: number | null;
   userId: string;
   categoryId: string;
   coupleId: string;
-  createdAt: Date;
+  createdAt: string;
   user: { id: string; name: string };
   category: { id: string; name: string; icon: string; color: string };
-}
-
-export interface DashboardStats {
-  totalIncome: number;
-  totalExpense: number;
-  balance: number;
-  savingsGoal: number | null;
-  savingsProgress: number;
 }
 
 export interface CategorySummary {
@@ -47,8 +39,8 @@ export interface CategorySummary {
   icon: string;
   total: number;
   percentage: number;
-  monthlyAvg?: number;
-  isOverspending?: boolean;
+  monthlyAvg: number;
+  isOverspending: boolean;
 }
 
 export interface MonthlyData {
@@ -56,4 +48,48 @@ export interface MonthlyData {
   label: string;
   income: number;
   expense: number;
+}
+
+export interface SavingsForecast {
+  avgMonthlySaving: number;
+  trend: "up" | "down" | "neutral";
+}
+
+export interface PartnerSummary {
+  userId: string;
+  name: string;
+  expense: number;
+  income: number;
+}
+
+export interface SpendingInsights {
+  expenseDiff: number | null;
+  incomeDiff: number | null;
+  prevMonthExpense: number;
+  prevMonthIncome: number;
+  topCategory: { name: string; icon: string; total: number; diff: number | null } | null;
+}
+
+export interface DashboardData {
+  totalIncome: number;
+  totalExpense: number;
+  balance: number;
+  byCategory: CategorySummary[];
+  byPartner: PartnerSummary[];
+  monthlyData: MonthlyData[];
+  recentTransactions: TransactionWithRelations[];
+  insights: SpendingInsights;
+}
+
+export interface Goal {
+  targetAmount: number;
+  name: string | null;
+  targetDate: string | null;
+}
+
+export interface AppNotification {
+  id: string;
+  type: "recurring" | "goal" | "overspending";
+  title: string;
+  message: string;
 }

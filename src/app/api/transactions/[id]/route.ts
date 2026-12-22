@@ -1,62 +1,35 @@
-import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
-import { getSession } from "@/lib/auth";
+import { NextResponse } from "next/server";
+import { ApiError, coupleRoute, isPrismaError, parseBody } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
+import { transactionSchema } from "@/lib/schemas";
+import { transactionInclude } from "@/lib/transactions";
 
-const patchSchema = z.object({
-  description: z.string().min(2).max(500).optional(),
-  amount: z.number().positive().finite().optional(),
-  date: z.string().optional(),
-  categoryId: z.string().optional(),
-});
+type Params = { id: string };
 
-export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
-  if (!session.user.coupleId) return NextResponse.json({ error: "Sem casal" }, { status: 403 });
-
-  const { id } = await params;
-  const tx = await prisma.transaction.findUnique({ where: { id, coupleId: session.user.coupleId } });
-  if (!tx) return NextResponse.json({ error: "Não encontrado" }, { status: 404 });
-
-  await prisma.transaction.delete({ where: { id } });
-  return NextResponse.json({ ok: true });
+function notFound(e: unknown): never {
+  if (isPrismaError(e, "P2025")) throw new ApiError(404, "Transação não encontrada");
+  throw e;
 }
 
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
-  if (!session.user.coupleId) return NextResponse.json({ error: "Sem casal" }, { status: 403 });
+export const PATCH = coupleRoute<Params>(async (req, { coupleId, params: { id } }) => {
+  const { date, ...data } = await parseBody(req, transactionSchema.partial());
 
-  const { id } = await params;
-  const tx = await prisma.transaction.findUnique({ where: { id, coupleId: session.user.coupleId } });
-  if (!tx) return NextResponse.json({ error: "Não encontrado" }, { status: 404 });
-
-
-  const body = await req.json();
-  const parsed = patchSchema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: "Dados inválidos" }, { status: 400 });
-
-  if (parsed.data.categoryId) {
-    const category = await prisma.category.findFirst({
-      where: { id: parsed.data.categoryId, coupleId: session.user.coupleId },
-    });
-    if (!category) return NextResponse.json({ error: "Categoria inválida" }, { status: 400 });
+  if (data.categoryId) {
+    const category = await prisma.category.findFirst({ where: { id: data.categoryId, coupleId } });
+    if (!category) throw new ApiError(400, "Categoria inválida");
   }
 
-  const updated = await prisma.transaction.update({
-    where: { id },
-    data: {
-      ...(parsed.data.description && { description: parsed.data.description }),
-      ...(parsed.data.amount && { amount: parsed.data.amount }),
-      ...(parsed.data.date && { date: new Date(parsed.data.date) }),
-      ...(parsed.data.categoryId && { categoryId: parsed.data.categoryId }),
-    },
-    include: {
-      user: { select: { id: true, name: true } },
-      category: { select: { id: true, name: true, icon: true, color: true } },
-    },
-  });
-
+  const updated = await prisma.transaction
+    .update({
+      where: { id, coupleId },
+      data: { ...data, ...(date && { date: new Date(date) }) },
+      include: transactionInclude,
+    })
+    .catch(notFound);
   return NextResponse.json(updated);
-}
+});
+
+export const DELETE = coupleRoute<Params>(async (_req, { coupleId, params: { id } }) => {
+  await prisma.transaction.delete({ where: { id, coupleId } }).catch(notFound);
+  return NextResponse.json({ ok: true });
+});

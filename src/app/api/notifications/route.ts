@@ -1,91 +1,64 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { authedRoute } from "@/lib/api";
+import { daysInMonth, getCurrentMonth, monthRange, shiftMonth, todayISO } from "@/lib/dates";
+import { totals } from "@/lib/finance";
 import { prisma } from "@/lib/prisma";
-import { getCurrentMonth } from "@/lib/utils";
+import type { AppNotification } from "@/types";
 
-export interface AppNotification {
-  id: string;
-  type: "recurring" | "goal" | "overspending";
-  title: string;
-  message: string;
-}
+const MAX_RECURRING = 3;
 
-export async function GET() {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
-  if (!session.user.coupleId) return NextResponse.json([], { status: 200 });
+export const GET = authedRoute(async (_req, { user }) => {
+  const { coupleId } = user;
+  if (!coupleId) return NextResponse.json([]);
 
   const month = getCurrentMonth();
-  const [year, m] = month.split("-").map(Number);
-  const startDate = new Date(year, m - 1, 1);
-  const endDate = new Date(year, m, 1);
   const notifications: AppNotification[] = [];
 
-  // Recurring expenses not registered this month
-  const lastMonth = m === 1 ? 12 : m - 1;
-  const lastMonthYear = m === 1 ? year - 1 : year;
-  const lastStart = new Date(lastMonthYear, lastMonth - 1, 1);
-  const lastEnd = new Date(lastMonthYear, lastMonth, 1);
+  const [recurringLast, current, goal] = await Promise.all([
+    prisma.transaction.findMany({
+      where: { coupleId, isRecurring: true, date: monthRange(shiftMonth(month, -1)) },
+      select: { id: true, description: true, type: true },
+    }),
+    prisma.transaction.findMany({
+      where: { coupleId, date: monthRange(month) },
+      select: { description: true, type: true, amount: true },
+    }),
+    prisma.goal.findUnique({ where: { coupleId_month: { coupleId, month } } }),
+  ]);
 
-  const recurringLast = await prisma.transaction.findMany({
-    where: { coupleId: session.user.coupleId, isRecurring: true, date: { gte: lastStart, lt: lastEnd } },
-    select: { description: true, categoryId: true, amount: true, type: true },
-  });
-
-  const currentDescriptions = await prisma.transaction.findMany({
-    where: { coupleId: session.user.coupleId, isRecurring: true, date: { gte: startDate, lt: endDate } },
-    select: { description: true },
-  });
-  const currentSet = new Set(currentDescriptions.map((t) => t.description.toLowerCase()));
-
-  for (const tx of recurringLast) {
-    if (!currentSet.has(tx.description.toLowerCase())) {
-      notifications.push({
-        id: `recurring-${tx.categoryId}`,
-        type: "recurring",
-        title: "Despesa recorrente pendente",
-        message: `"${tx.description}" não foi lançada neste mês ainda.`,
-      });
-      if (notifications.filter((n) => n.type === "recurring").length >= 3) break;
-    }
+  const launched = new Set(current.map((t) => t.description.toLowerCase()));
+  for (const tx of recurringLast.filter((t) => !launched.has(t.description.toLowerCase())).slice(0, MAX_RECURRING)) {
+    notifications.push({
+      id: `recurring-${month}-${tx.id}`,
+      type: "recurring",
+      title: tx.type === "income" ? "Receita recorrente pendente" : "Despesa recorrente pendente",
+      message: `"${tx.description}" ainda não foi lançada neste mês.`,
+    });
   }
 
-  // Goal progress warning
-  const goal = await prisma.goal.findUnique({
-    where: { coupleId_month: { coupleId: session.user.coupleId, month } },
-  });
-
   if (goal) {
-    const txs = await prisma.transaction.findMany({
-      where: { coupleId: session.user.coupleId, date: { gte: startDate, lt: endDate } },
-      select: { type: true, amount: true },
-    });
-    const income = txs.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-    const expense = txs.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
-    const savings = income - expense;
-    const progress = goal.targetAmount > 0 ? (savings / goal.targetAmount) * 100 : 0;
+    const progress = (totals(current).balance / goal.targetAmount) * 100;
+    const monthProgress = Number(todayISO().slice(8)) / daysInMonth(month);
 
-    const today = new Date();
-    const daysInMonth = new Date(year, m, 0).getDate();
-    const dayOfMonth = today.getDate();
-    const monthProgress = dayOfMonth / daysInMonth;
-
-    if (monthProgress > 0.5 && progress < 30) {
+    if (progress >= 100) {
       notifications.push({
-        id: "goal-warning",
-        type: "goal",
-        title: "Meta em risco",
-        message: `Vocês estão em ${progress.toFixed(0)}% da meta de economia. Ainda dá tempo!`,
-      });
-    } else if (progress >= 100) {
-      notifications.push({
-        id: "goal-achieved",
+        id: `goal-achieved-${month}`,
         type: "goal",
         title: "Meta atingida!",
         message: "Parabéns! Vocês atingiram a meta de economia deste mês.",
+      });
+    } else if (monthProgress > 0.5 && progress < 30) {
+      notifications.push({
+        id: `goal-warning-${month}`,
+        type: "goal",
+        title: "Meta em risco",
+        message:
+          progress < 0
+            ? "O saldo do mês está negativo. Vale revisar os gastos para não perder a meta."
+            : `Vocês estão em ${progress.toFixed(0)}% da meta de economia. Ainda dá tempo!`,
       });
     }
   }
 
   return NextResponse.json(notifications);
-}
+});

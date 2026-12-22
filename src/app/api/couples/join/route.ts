@@ -1,57 +1,49 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSession } from "@/lib/auth";
+import { ApiError, authedRoute, enforceRateLimit, isPrismaError, parseBody } from "@/lib/api";
+import { inviteCodeVariants } from "@/lib/invite";
 import { prisma } from "@/lib/prisma";
-import { rateLimit, getRateLimitKey } from "@/lib/rate-limit";
 
-const schema = z.object({ inviteCode: z.string().min(1).max(64) });
+const schema = z.object({ inviteCode: z.string().trim().min(1).max(64) });
 
-export async function POST(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
+export const POST = authedRoute(async (req, { user }) => {
+  enforceRateLimit(req, "couple_join", 10);
+  const { inviteCode } = await parseBody(req, schema);
 
-  const { allowed, retryAfter } = rateLimit(getRateLimitKey(req, "couple_join"), 10, 60_000);
-  if (!allowed) {
-    return NextResponse.json(
-      { error: "Muitas tentativas. Tente novamente em instantes." },
-      { status: 429, headers: { "Retry-After": String(retryAfter) } }
-    );
-  }
-
-  const body = await req.json().catch(() => ({}));
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: "Código obrigatório" }, { status: 400 });
-
-  const { inviteCode } = parsed.data;
-
-  try {
-    await prisma.$transaction(async (tx) => {
-      const couple = await tx.couple.findUnique({
-        where: { inviteCode },
+  const join = prisma.$transaction(
+    async (tx) => {
+      const couple = await tx.couple.findFirst({
+        where: { inviteCode: { in: inviteCodeVariants(inviteCode) } },
         include: { members: { select: { id: true } } },
       });
+      if (!couple) throw new ApiError(404, "Código inválido");
+      if (couple.members.some((m) => m.id === user.id)) throw new ApiError(409, "Você já faz parte desta carteira");
+      if (couple.members.length >= 2) throw new ApiError(409, "Esta carteira já está completa");
 
-      if (!couple) throw Object.assign(new Error("Código inválido"), { status: 404 });
-      if (couple.members.some((m) => m.id === session.user.id)) {
-        throw Object.assign(new Error("Você já faz parte desta carteira"), { status: 409 });
+      const me = await tx.user.findUniqueOrThrow({ where: { id: user.id } });
+      await tx.user.update({ where: { id: user.id }, data: { coupleId: couple.id } });
+
+      // É comum os dois criarem uma carteira antes de se vincularem. Se a antiga
+      // está vazia, é descartada; se tem lançamentos, trocar perderia dados.
+      if (me.coupleId) {
+        const [members, transactions] = await Promise.all([
+          tx.user.count({ where: { coupleId: me.coupleId } }),
+          tx.transaction.count({ where: { coupleId: me.coupleId } }),
+        ]);
+        if (members > 0 || transactions > 0) {
+          throw new ApiError(409, "Sua carteira atual já está em uso. Não é possível trocar sem perder os lançamentos.");
+        }
+        await tx.budget.deleteMany({ where: { coupleId: me.coupleId } });
+        await tx.couple.delete({ where: { id: me.coupleId } });
       }
-      if (couple.members.length >= 2) {
-        throw Object.assign(new Error("Carteira já está completa"), { status: 409 });
-      }
+    },
+    // Impede que duas pessoas ocupem a mesma vaga ao mesmo tempo.
+    { isolationLevel: "Serializable" }
+  );
 
-      await tx.couple.update({
-        where: { id: couple.id },
-        data: { members: { connect: { id: session.user.id } } },
-      });
-      await tx.user.update({
-        where: { id: session.user.id },
-        data: { coupleId: couple.id },
-      });
-    });
-  } catch (e) {
-    const err = e as Error & { status?: number };
-    return NextResponse.json({ error: err.message }, { status: err.status ?? 500 });
-  }
-
+  await join.catch((e) => {
+    if (isPrismaError(e, "P2034")) throw new ApiError(409, "Não foi possível entrar agora. Tente novamente.");
+    throw e;
+  });
   return NextResponse.json({ ok: true });
-}
+});

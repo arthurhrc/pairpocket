@@ -1,17 +1,7 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { authedRoute } from "@/lib/api";
 
-export async function GET() {
-  const session = await getSession();
-  if (!session) {
-    return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
-  }
-  const { user } = session;
-  return NextResponse.json({
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    avatarUrl: user.avatarUrl,
-    coupleId: user.coupleId,
-  });
-}
+export const GET = authedRoute(async (_req, { user }) => {
+  const { id, name, email, avatarUrl, coupleId } = user;
+  return NextResponse.json({ id, name, email, avatarUrl, coupleId });
+});

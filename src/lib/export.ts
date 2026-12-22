@@ -1,58 +1,31 @@
 import type { TransactionWithRelations } from "@/types";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatDate } from "./dates";
+import { amountToInput } from "./money";
 
-export function exportTransactionsToCSV(
-  transactions: TransactionWithRelations[],
-  month: string
-): void {
+function csvCell(value: string): string {
+  // Planilhas executam células que começam com estes caracteres como fórmula.
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[";\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+export function transactionsToCSV(transactions: TransactionWithRelations[]): string {
   const header = ["Data", "Tipo", "Categoria", "Descrição", "Valor", "Responsável"];
   const rows = transactions.map((tx) => [
     formatDate(tx.date),
     tx.type === "income" ? "Receita" : "Despesa",
-    tx.category.name,
-    `"${tx.description.replace(/"/g, '""')}"`,
-    tx.type === "expense" ? `-${formatCurrency(tx.amount)}` : formatCurrency(tx.amount),
-    tx.user.name,
+    csvCell(tx.category.name),
+    csvCell(tx.description),
+    `${tx.type === "expense" ? "-" : ""}${amountToInput(tx.amount)}`,
+    csvCell(tx.user.name),
   ]);
-
-  const csv = [header, ...rows].map((r) => r.join(";")).join("\n");
-  const bom = "\uFEFF";
-  const blob = new Blob([bom + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `pairpocket-relatorio-${month}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
+  return [header, ...rows].map((r) => r.join(";")).join("\r\n");
 }
 
-export function exportSummaryToCSV(
-  month: string,
-  totalIncome: number,
-  totalExpense: number,
-  balance: number,
-  byCategory: { name: string; total: number; percentage: number }[]
-): void {
-  const lines: string[][] = [
-    ["Relatório Mensal PairPocket", month],
-    [],
-    ["Resumo"],
-    ["Receitas", formatCurrency(totalIncome)],
-    ["Despesas", formatCurrency(totalExpense)],
-    ["Saldo", formatCurrency(balance)],
-    [],
-    ["Despesas por categoria"],
-    ["Categoria", "Total", "Percentual"],
-    ...byCategory.map((c) => [c.name, formatCurrency(c.total), `${c.percentage.toFixed(1)}%`]),
-  ];
-
-  const csv = lines.map((r) => r.join(";")).join("\n");
-  const bom = "\uFEFF";
-  const blob = new Blob([bom + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
+export function downloadCSV(csv: string, filename: string): void {
+  const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `pairpocket-resumo-${month}.csv`;
+  link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
 }

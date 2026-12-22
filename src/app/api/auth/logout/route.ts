@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { route } from "@/lib/api";
+import { SESSION_COOKIE } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-export async function POST() {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("session_token")?.value;
-    if (token) {
-      await prisma.session.deleteMany({ where: { token } });
-      cookieStore.delete("session_token");
-    }
-    return NextResponse.json({ ok: true });
-  } catch {
-    return NextResponse.json({ error: "Erro interno" }, { status: 500 });
+export const POST = route(async () => {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE)?.value;
+  if (token) {
+    cookieStore.delete(SESSION_COOKIE);
+    await prisma.session.deleteMany({ where: { token } });
   }
-}
+  return NextResponse.json({ ok: true });
+});

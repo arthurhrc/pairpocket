@@ -1,372 +1,264 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
-import { Plus, Trash2, Pencil, AlertTriangle, ArrowLeftRight, Download } from "lucide-react";
-import { Spinner } from "@/components/ui/spinner";
-import { EmptyState } from "@/components/ui/empty-state";
-import { useForm } from "react-hook-form";
-import { z } from "zod";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Plus, Trash2, Pencil, ArrowLeftRight, Download, Search } from "lucide-react";
+import { TransactionDialog } from "@/components/transactions/transaction-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorState } from "@/components/ui/error-state";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { formatCurrency, formatDate, getCurrentMonth } from "@/lib/utils";
-import { exportTransactionsToCSV } from "@/lib/export";
+import { MonthPicker } from "@/components/ui/month-picker";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toaster";
-import type { TransactionWithRelations, Category } from "@/types";
+import { api, errorMessage } from "@/lib/client";
+import { formatDate, getCurrentMonth } from "@/lib/dates";
+import { downloadCSV, transactionsToCSV } from "@/lib/export";
+import { formatCurrency } from "@/lib/money";
+import { useApi } from "@/lib/use-api";
+import type { Category, TransactionWithRelations } from "@/types";
 
-const schema = z.object({
-  type: z.enum(["income", "expense"]),
-  amount: z.string().refine((v) => parseFloat(v) > 0, { message: "Valor deve ser positivo" }),
-  description: z.string().min(2, "Mínimo 2 caracteres").max(500),
-  date: z.string().min(1, "Data obrigatória"),
-  categoryId: z.string().min(1, "Selecione uma categoria"),
-  isRecurring: z.boolean().optional(),
-});
+const SEARCH_DELAY_MS = 300;
 
-type FormData = z.infer<typeof schema>;
+interface Page {
+  data: TransactionWithRelations[];
+  total: number;
+  hasMore: boolean;
+}
 
 export default function TransactionsPage() {
   const { toast } = useToast();
-  const [transactions, setTransactions] = useState<TransactionWithRelations[]>([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [page, setPage] = useState(0);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [month, setMonth] = useState(getCurrentMonth());
-  const [filterType, setFilterType] = useState("all");
-  const [filterCategory, setFilterCategory] = useState("all");
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [editTx, setEditTx] = useState<TransactionWithRelations | null>(null);
-  const [editSubmitting, setEditSubmitting] = useState(false);
-  const [editAmount, setEditAmount] = useState("");
-  const [editDescription, setEditDescription] = useState("");
-  const [editDate, setEditDate] = useState("");
-  const [editCategoryId, setEditCategoryId] = useState("");
+  const { data: categories = [] } = useApi<Category[]>("/api/categories");
 
-  const { register, handleSubmit, setValue, watch, reset, formState: { errors } } = useForm<FormData>({
-    resolver: zodResolver(schema),
-    defaultValues: { type: "expense", date: new Date().toISOString().split("T")[0] },
-  });
-
-  const txType = watch("type");
-
-  const loadTransactions = useCallback(async (resetPage = true) => {
-    const currentPage = resetPage ? 0 : page;
-    if (resetPage) { setLoading(true); setPage(0); }
-    else setLoadingMore(true);
-
-    const params = new URLSearchParams({ month, page: String(currentPage) });
-    if (filterType !== "all") params.set("type", filterType);
-    if (filterCategory !== "all") params.set("categoryId", filterCategory);
-    const res = await fetch(`/api/transactions?${params}`);
-    if (res.ok) {
-      const json = await res.json();
-      setTransactions((prev) => resetPage ? json.data : [...prev, ...json.data]);
-      setHasMore(json.hasMore);
-      if (!resetPage) setPage(currentPage + 1);
-    }
-    if (resetPage) setLoading(false);
-    else setLoadingMore(false);
-  }, [month, filterType, filterCategory, page]);
+  const [month, setMonth] = useState(getCurrentMonth);
+  const [type, setType] = useState("all");
+  const [categoryId, setCategoryId] = useState("all");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
-    fetch("/api/categories").then((r) => r.json()).then(setCategories);
-  }, []);
+    const id = setTimeout(() => setSearch(searchInput.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(id);
+  }, [searchInput]);
 
-  useEffect(() => { loadTransactions(); }, [loadTransactions]);
+  const params = new URLSearchParams({ month });
+  if (type !== "all") params.set("type", type);
+  if (categoryId !== "all") params.set("categoryId", categoryId);
+  if (search) params.set("q", search);
+  const query = params.toString();
+  const isFiltered = type !== "all" || categoryId !== "all" || search !== "";
 
-  async function onSubmit(data: FormData) {
-    setSubmitting(true);
-    const res = await fetch("/api/transactions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...data, amount: parseFloat(data.amount) }),
-    });
-    if (res.ok) {
-      reset({ type: "expense", date: new Date().toISOString().split("T")[0] });
-      setDialogOpen(false);
-      loadTransactions();
-      toast({ title: "Transação salva!", variant: "success" });
-    }
-    setSubmitting(false);
-  }
+  const [list, setList] = useState<Page & { pages: number }>();
+  const [error, setError] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const latest = useRef(0);
 
-  function openEdit(tx: TransactionWithRelations) {
-    setEditTx(tx);
-    setEditAmount(String(tx.amount));
-    setEditDescription(tx.description);
-    setEditDate(new Date(tx.date).toISOString().split("T")[0]);
-    setEditCategoryId(tx.categoryId);
-  }
+  const load = useCallback(() => {
+    const request = ++latest.current;
+    return api<Page>(`/api/transactions?${query}`)
+      .then((page) => {
+        if (request !== latest.current) return;
+        setList({ ...page, pages: 1 });
+        setError("");
+      })
+      .catch((e) => {
+        if (request === latest.current) setError(errorMessage(e));
+      });
+  }, [query]);
 
-  async function onEditSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!editTx) return;
-    setEditSubmitting(true);
-    const res = await fetch(`/api/transactions/${editTx.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        description: editDescription,
-        amount: parseFloat(editAmount),
-        date: editDate,
-        categoryId: editCategoryId,
-      }),
-    });
-    setEditSubmitting(false);
-    if (res.ok) {
-      setEditTx(null);
-      loadTransactions();
-      toast({ title: "Transação atualizada!", variant: "success" });
-    } else {
-      toast({ title: "Erro ao atualizar transação", variant: "destructive" });
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function loadMore() {
+    if (!list) return;
+    const request = latest.current;
+    setLoadingMore(true);
+    try {
+      const page = await api<Page>(`/api/transactions?${query}&page=${list.pages}`);
+      if (request === latest.current) {
+        setList((prev) => prev && { ...page, data: [...prev.data, ...page.data], pages: prev.pages + 1 });
+      }
+    } catch (e) {
+      toast({ title: errorMessage(e), variant: "destructive" });
+    } finally {
+      setLoadingMore(false);
     }
   }
+
+  async function exportCSV() {
+    setExporting(true);
+    try {
+      const all: TransactionWithRelations[] = [];
+      for (let page = 0, hasMore = true; hasMore; page++) {
+        const result = await api<Page>(`/api/transactions?${query}&page=${page}`);
+        all.push(...result.data);
+        hasMore = result.hasMore;
+      }
+      downloadCSV(transactionsToCSV(all), `pairpocket-${month}.csv`);
+    } catch (e) {
+      toast({ title: "Não foi possível exportar", description: errorMessage(e), variant: "destructive" });
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  const [dialog, setDialog] = useState<{ open: boolean; tx?: TransactionWithRelations }>({ open: false });
+  const [toDelete, setToDelete] = useState<TransactionWithRelations | null>(null);
 
   async function confirmDelete() {
-    if (!confirmDeleteId) return;
-    await fetch(`/api/transactions/${confirmDeleteId}`, { method: "DELETE" });
-    setConfirmDeleteId(null);
-    loadTransactions();
-    toast({ title: "Transação excluída", variant: "success" });
+    if (!toDelete) return;
+    try {
+      await api(`/api/transactions/${toDelete.id}`, { method: "DELETE" });
+      toast({ title: "Transação excluída", variant: "success" });
+      load();
+    } catch (e) {
+      toast({ title: "Não foi possível excluir", description: errorMessage(e), variant: "destructive" });
+    }
+    setToDelete(null);
   }
-
-  const incomeCategories = useMemo(() => categories.filter((c) => c.color === "#22c55e"), [categories]);
-  const expenseCategories = useMemo(() => categories.filter((c) => c.color !== "#22c55e"), [categories]);
-  const filteredCategories = useMemo(() => txType === "income" ? incomeCategories : expenseCategories, [txType, incomeCategories, expenseCategories]);
-  const txToDelete = transactions.find((t) => t.id === confirmDeleteId) ?? null;
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold text-gray-900">Transações</h1>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => exportTransactionsToCSV(transactions, month)} disabled={transactions.length === 0}>
-            <Download className="h-4 w-4 mr-1" /> Exportar CSV
+          <Button variant="outline" onClick={exportCSV} disabled={!list?.total || exporting}>
+            <Download className="h-4 w-4" /> {exporting ? "Exportando..." : "Exportar CSV"}
           </Button>
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-1" /> Nova transação</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Nova transação</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de transação">
-                <button type="button" onClick={() => setValue("type", "expense")}
-                  aria-pressed={txType === "expense"} aria-label="Despesa"
-                  className={`rounded-lg border-2 p-3 text-sm font-medium transition-colors ${txType === "expense" ? "border-red-500 bg-red-50 text-red-700" : "border-gray-200 text-gray-600"}`}>
-                  📉 Despesa
-                </button>
-                <button type="button" onClick={() => setValue("type", "income")}
-                  aria-pressed={txType === "income"} aria-label="Receita"
-                  className={`rounded-lg border-2 p-3 text-sm font-medium transition-colors ${txType === "income" ? "border-green-500 bg-green-50 text-green-700" : "border-gray-200 text-gray-600"}`}>
-                  📈 Receita
-                </button>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Valor (R$)</Label>
-                <Input type="number" step="0.01" placeholder="0,00" {...register("amount")} />
-                {errors.amount && <p className="text-xs text-red-500">{errors.amount.message}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <Label>Descrição</Label>
-                <Input placeholder="Ex: Mercado semanal" {...register("description")} />
-                {errors.description && <p className="text-xs text-red-500">Descrição obrigatória</p>}
-              </div>
-              <div className="space-y-1.5">
-                <Label>Data</Label>
-                <Input type="date" {...register("date")} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Categoria</Label>
-                <Select onValueChange={(v) => setValue("categoryId", v)}>
-                  <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectLabel className="px-2 text-xs text-gray-400">
-                        {txType === "income" ? "Receitas" : "Despesas"}
-                      </SelectLabel>
-                      {(filteredCategories.length ? filteredCategories : categories).map((c) => (
-                        <SelectItem key={c.id} value={c.id}>{c.icon} {c.name}</SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-                {errors.categoryId && <p className="text-xs text-red-500">Selecione uma categoria</p>}
-              </div>
-              <div className="flex items-center gap-2">
-                <input type="checkbox" id="recurring" {...register("isRecurring")} className="h-4 w-4 rounded border-gray-300 text-indigo-600" />
-                <Label htmlFor="recurring" className="cursor-pointer">Despesa recorrente (mensal)</Label>
-              </div>
-              <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting ? "Salvando..." : "Salvar transação"}
-              </Button>
-            </form>
-          </DialogContent>
-        </Dialog>
+          <Button className="flex-1 sm:flex-none" onClick={() => setDialog({ open: true })}>
+            <Plus className="h-4 w-4" /> Nova transação
+          </Button>
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        <input
-          type="month"
-          value={month}
-          onChange={(e) => setMonth(e.target.value)}
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:w-auto"
-        />
-        <Select value={filterType} onValueChange={setFilterType}>
-          <SelectTrigger className="w-full sm:w-40"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos os tipos</SelectItem>
-            <SelectItem value="income">Receitas</SelectItem>
-            <SelectItem value="expense">Despesas</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={filterCategory} onValueChange={setFilterCategory}>
-          <SelectTrigger className="w-full sm:w-44"><SelectValue placeholder="Categoria" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas as categorias</SelectItem>
-            {categories.map((c) => (
-              <SelectItem key={c.id} value={c.id}>{c.icon} {c.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div className="grid gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
+        <MonthPicker value={month} onChange={setMonth} />
+        <div className="relative lg:w-56">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <Input
+            type="search"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Buscar descrição"
+            aria-label="Buscar por descrição"
+            className="h-11 pl-9"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:col-span-2 lg:flex">
+          <Select value={type} onValueChange={setType}>
+            <SelectTrigger className="h-11 lg:w-40" aria-label="Filtrar por tipo"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos os tipos</SelectItem>
+              <SelectItem value="income">Receitas</SelectItem>
+              <SelectItem value="expense">Despesas</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={categoryId} onValueChange={setCategoryId}>
+            <SelectTrigger className="h-11 lg:w-48" aria-label="Filtrar por categoria"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Categorias</SelectItem>
+              {categories.map((c) => (
+                <SelectItem key={c.id} value={c.id}>{c.icon} {c.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{transactions.length} transação(ões)</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="flex h-32 items-center justify-center">
-              <Spinner size="md" />
-            </div>
-          ) : transactions.length === 0 ? (
-            <EmptyState
-              icon={ArrowLeftRight}
-              title="Nenhuma transação encontrada"
-              description="Adicione sua primeira transação clicando no botão acima"
-            />
-          ) : (
-            <div className="space-y-2">
-              {transactions.map((tx: TransactionWithRelations) => (
-                <div key={tx.id} className={`flex items-center justify-between rounded-xl border-l-4 px-4 py-3 ${tx.type === "income" ? "border-l-green-500 bg-green-50/30" : "border-l-red-500 bg-red-50/30"}`}>
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="text-xl shrink-0">{tx.category.icon}</span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-medium text-gray-900 truncate">{tx.description}</p>
-                        {tx.isRecurring && <Badge variant="secondary" className="text-xs shrink-0">🔄 Recorrente</Badge>}
-                      </div>
-                      <p className="text-xs text-gray-400">{tx.category.name} • {formatDate(tx.date)} • {tx.user.name}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className={`font-semibold ${tx.type === "income" ? "text-green-600" : "text-red-600"}`}>
-                      {tx.type === "income" ? "+" : "-"}{formatCurrency(tx.amount)}
-                    </span>
-                    <button
-                      onClick={() => openEdit(tx)}
-                      aria-label={`Editar transação ${tx.description}`}
-                      className="text-gray-300 hover:text-indigo-400 transition-colors"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() => setConfirmDeleteId(tx.id)}
-                      aria-label={`Excluir transação ${tx.description}`}
-                      className="text-gray-300 hover:text-red-400 transition-colors"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-              {hasMore && (
-                <div className="pt-2 text-center">
-                  <Button variant="outline" size="sm" onClick={() => loadTransactions(false)} disabled={loadingMore}>
-                    {loadingMore ? "Carregando..." : "Carregar mais"}
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {error ? (
+        <ErrorState message={error} onRetry={load} />
+      ) : !list ? (
+        <div className="flex h-32 items-center justify-center"><Spinner /></div>
+      ) : (
+        <Card>
+          <CardHeader className="p-4 sm:p-6">
+            <CardTitle>{list.total} {list.total === 1 ? "transação" : "transações"}</CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
+            {list.data.length === 0 ? (
+              <EmptyState
+                icon={ArrowLeftRight}
+                title={isFiltered ? "Nada encontrado com esses filtros" : "Nenhuma transação neste mês"}
+                description={isFiltered ? "Tente mudar a busca, o tipo ou a categoria" : "Use o botão Nova transação para começar"}
+              />
+            ) : (
+              <ul className="space-y-2">
+                {list.data.map((tx) => (
+                  <TransactionRow
+                    key={tx.id}
+                    tx={tx}
+                    onEdit={() => setDialog({ open: true, tx })}
+                    onDelete={() => setToDelete(tx)}
+                  />
+                ))}
+              </ul>
+            )}
+            {list.hasMore && (
+              <div className="pt-4 text-center">
+                <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
+                  {loadingMore ? "Carregando..." : "Carregar mais"}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
-      {/* Edit transaction dialog */}
-      <Dialog open={!!editTx} onOpenChange={(open) => { if (!open) setEditTx(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Editar transação</DialogTitle>
-          </DialogHeader>
-          {editTx && (
-            <form onSubmit={onEditSubmit} className="space-y-4">
-              <div className="space-y-1.5">
-                <Label>Valor (R$)</Label>
-                <Input type="number" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} required />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Descrição</Label>
-                <Input value={editDescription} onChange={(e) => setEditDescription(e.target.value)} required />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Data</Label>
-                <Input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} required />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Categoria</Label>
-                <Select value={editCategoryId} onValueChange={setEditCategoryId}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {categories.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>{c.icon} {c.name}</SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-              <Button type="submit" className="w-full" disabled={editSubmitting}>
-                {editSubmitting ? "Salvando..." : "Salvar alterações"}
-              </Button>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
+      <TransactionDialog
+        open={dialog.open}
+        transaction={dialog.tx}
+        onOpenChange={(open) => setDialog((prev) => ({ ...prev, open }))}
+        onSaved={load}
+      />
 
-      {/* Delete confirmation dialog */}
-      <Dialog open={!!confirmDeleteId} onOpenChange={() => setConfirmDeleteId(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-red-500" />
-              Confirmar exclusão
-            </DialogTitle>
-            <DialogDescription>
-              {txToDelete
-                ? `Excluir "${txToDelete.description}" — ${formatCurrency(txToDelete.amount)}? Esta ação não pode ser desfeita.`
-                : "Esta ação não pode ser desfeita. A transação será removida permanentemente."}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex gap-3 justify-end mt-2">
-            <Button variant="outline" onClick={() => setConfirmDeleteId(null)}>Cancelar</Button>
-            <Button variant="destructive" onClick={confirmDelete}>Excluir</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={!!toDelete}
+        onClose={() => setToDelete(null)}
+        onConfirm={confirmDelete}
+        title="Excluir transação"
+        description={toDelete ? `"${toDelete.description}", de ${formatCurrency(toDelete.amount)}, será excluída. Esta ação não pode ser desfeita.` : ""}
+        confirmLabel="Excluir"
+      />
     </div>
+  );
+}
+
+interface RowProps {
+  tx: TransactionWithRelations;
+  onEdit: () => void;
+  onDelete: () => void;
+}
+
+const rowAction = "flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white";
+
+function TransactionRow({ tx, onEdit, onDelete }: RowProps) {
+  const income = tx.type === "income";
+  return (
+    <li className={`flex items-center gap-3 rounded-xl border-l-4 py-2 pl-3 pr-1 sm:pl-4 ${income ? "border-l-green-500 bg-green-50/40" : "border-l-red-500 bg-red-50/40"}`}>
+      <span className="shrink-0 text-xl" aria-hidden>{tx.category.icon}</span>
+      <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium text-gray-900">{tx.description}</p>
+          <p className="text-xs text-gray-500">{tx.category.name} • {formatDate(tx.date)} • {tx.user.name.split(" ")[0]}</p>
+          {tx.isRecurring && <Badge variant="secondary" className="mt-1">Recorrente</Badge>}
+        </div>
+        <span className={`whitespace-nowrap font-semibold ${income ? "text-green-700" : "text-red-600"}`}>
+          {income ? "+" : "-"}{formatCurrency(tx.amount)}
+        </span>
+      </div>
+      <div className="flex shrink-0">
+        <button onClick={onEdit} aria-label={`Editar ${tx.description}`} className={`${rowAction} hover:text-indigo-600`}>
+          <Pencil className="h-4 w-4" />
+        </button>
+        <button onClick={onDelete} aria-label={`Excluir ${tx.description}`} className={`${rowAction} hover:text-red-600`}>
+          <Trash2 className="h-4 w-4" />
+        </button>
+      </div>
+    </li>
   );
 }

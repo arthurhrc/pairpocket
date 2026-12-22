@@ -1,19 +1,9 @@
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/utils";
+import type { SpendingInsights } from "@/types";
 
-interface InsightsData {
-  expenseDiff: number | null;
-  prevMonthExpense: number;
-  topCategory: {
-    name: string;
-    icon: string;
-    total: number;
-    diff: number | null;
-  } | null;
-}
-
-export function FinancialInsights({ insights }: { insights: InsightsData }) {
+export function FinancialInsights({ insights }: { insights: SpendingInsights }) {
   if (!insights.topCategory && insights.expenseDiff === null) return null;
 
   const { expenseDiff, prevMonthExpense, topCategory } = insights;

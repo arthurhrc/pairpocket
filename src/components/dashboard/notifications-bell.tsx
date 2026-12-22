@@ -1,14 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bell, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { AppNotification } from "@/types";
 
-interface AppNotification {
-  id: string;
-  type: "recurring" | "goal" | "overspending";
-  title: string;
-  message: string;
-}
+const STORAGE_KEY = "pairpocket:dismissed-notifications";
+const MAX_STORED = 50;
 
 const typeIcon: Record<AppNotification["type"], string> = {
   recurring: "🔁",
@@ -16,58 +14,82 @@ const typeIcon: Record<AppNotification["type"], string> = {
   overspending: "⚠️",
 };
 
-export function NotificationsBell() {
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+function readDismissed(): string[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+    return Array.isArray(stored) ? stored : [];
+  } catch {
+    return [];
+  }
+}
+
+interface Props {
+  notifications: AppNotification[];
+  /** Lado do botão em que o painel se alinha, para não sair da tela. */
+  align: "left" | "right";
+}
+
+export function NotificationsBell({ notifications, align }: Props) {
   const [open, setOpen] = useState(false);
-  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetch("/api/notifications")
-      .then((r) => (r.ok ? r.json() : []))
-      .then(setNotifications)
-      .catch(() => {});
-  }, []);
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!container.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
 
   function dismiss(id: string) {
-    setDismissed((prev) => new Set([...prev, id]));
+    const next = [...new Set([...readDismissed(), id])].slice(-MAX_STORED);
+    setDismissed(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Sem armazenamento, a notificação só volta no próximo carregamento.
+    }
   }
 
-  const visible = notifications.filter((n) => !dismissed.has(n.id));
+  // A lista chega por fetch, então este trecho só lê o localStorage já no navegador.
+  const hidden = notifications.length > 0 ? new Set([...dismissed, ...readDismissed()]) : new Set<string>();
+  const visible = notifications.filter((n) => !hidden.has(n.id));
 
   return (
-    <div className="relative">
+    <div className="relative" ref={container}>
       <button
         onClick={() => setOpen((v) => !v)}
-        aria-label="Notificações"
-        className="relative flex h-9 w-9 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 transition-colors"
+        aria-label={visible.length > 0 ? `Notificações (${visible.length})` : "Notificações"}
+        aria-expanded={open}
+        className="relative flex h-11 w-11 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100"
       >
         <Bell className="h-5 w-5" />
-        {visible.length > 0 && (
-          <span className="absolute right-1.5 top-1.5 flex h-2 w-2 rounded-full bg-red-500" />
-        )}
+        {visible.length > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-red-500" />}
       </button>
 
       {open && (
-        <div className="absolute right-0 top-11 z-50 w-80 rounded-xl border border-gray-100 bg-white shadow-lg">
-          <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
-            <span className="text-sm font-semibold text-gray-900">Notificações</span>
-            <button onClick={() => setOpen(false)} aria-label="Fechar notificações" className="text-gray-400 hover:text-gray-600">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+        <div className={cn("absolute top-12 z-50 w-80 max-w-[calc(100vw-1rem)] rounded-xl border border-gray-200 bg-white shadow-lg", align === "left" ? "left-0" : "right-0")}>
+          <p className="border-b border-gray-100 px-4 py-3 text-sm font-semibold text-gray-900">Notificações</p>
           {visible.length === 0 ? (
-            <p className="px-4 py-6 text-center text-sm text-gray-400">Sem notificações</p>
+            <p className="px-4 py-6 text-center text-sm text-gray-500">Sem notificações</p>
           ) : (
-            <ul className="max-h-72 overflow-y-auto divide-y divide-gray-50">
+            <ul className="max-h-72 divide-y divide-gray-100 overflow-y-auto">
               {visible.map((n) => (
-                <li key={n.id} className="flex items-start gap-3 px-4 py-3">
-                  <span className="mt-0.5 text-lg leading-none">{typeIcon[n.type]}</span>
-                  <div className="flex-1 min-w-0">
+                <li key={n.id} className="flex items-start gap-3 py-2 pl-4 pr-1">
+                  <span className="mt-2 text-lg leading-none" aria-hidden>{typeIcon[n.type]}</span>
+                  <div className="min-w-0 flex-1 py-1.5">
                     <p className="text-sm font-medium text-gray-900">{n.title}</p>
-                    <p className="text-xs text-gray-500 mt-0.5">{n.message}</p>
+                    <p className="mt-0.5 text-xs text-gray-600">{n.message}</p>
                   </div>
-                  <button onClick={() => dismiss(n.id)} aria-label="Dispensar notificação" className="text-gray-300 hover:text-gray-500 shrink-0">
-                    <X className="h-3.5 w-3.5" />
+                  <button onClick={() => dismiss(n.id)} aria-label={`Dispensar: ${n.title}`} className="flex h-11 w-11 shrink-0 items-center justify-center text-gray-400 hover:text-gray-600">
+                    <X className="h-4 w-4" />
                   </button>
                 </li>
               ))}

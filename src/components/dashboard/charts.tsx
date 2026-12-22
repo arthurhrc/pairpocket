@@ -18,7 +18,7 @@ export function ExpensePieChart({ data }: { data: CategorySummary[] }) {
           <Pie
             data={data}
             dataKey="total"
-            nameKey="categoryName"
+            nameKey="name"
             cx="50%"
             cy="50%"
             outerRadius={90}
@@ -29,7 +29,6 @@ export function ExpensePieChart({ data }: { data: CategorySummary[] }) {
           </Pie>
           <Tooltip
             formatter={(value) => formatCurrency(Number(value))}
-            labelFormatter={(_, payload) => payload?.[0]?.name ?? ""}
           />
         </PieChart>
       </ResponsiveContainer>
@@ -57,7 +56,7 @@ export function MonthlyBarChart({ data }: { data: MonthlyData[] }) {
       <BarChart data={data} margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
         <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-        <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`} />
+        <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : String(v))} />
         <Tooltip formatter={(value) => formatCurrency(Number(value))} />
         <Legend />
         <Bar dataKey="income" name="Receitas" fill="#22c55e" radius={[4, 4, 0, 0]} />

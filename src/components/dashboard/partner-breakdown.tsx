@@ -2,16 +2,10 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/utils";
-
-interface PartnerData {
-  userId: string;
-  name: string;
-  expense: number;
-  income: number;
-}
+import type { PartnerSummary } from "@/types";
 
 interface Props {
-  data: PartnerData[];
+  data: PartnerSummary[];
 }
 
 export function PartnerBreakdown({ data }: Props) {
