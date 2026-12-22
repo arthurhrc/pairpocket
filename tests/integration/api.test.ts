@@ -26,6 +26,7 @@ import { GET as dashboard } from "@/app/api/dashboard/route";
 import { GET as listRecurring, POST as launchRecurring } from "@/app/api/recurring/route";
 import { DELETE as deleteTx, PATCH as patchTx } from "@/app/api/transactions/[id]/route";
 import { GET as listTx, POST as createTx } from "@/app/api/transactions/route";
+import { getCurrentMonth, shiftMonth, todayISO } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 
 type Handler = (req: NextRequest, ctx: { params: Promise<never> }) => Promise<Response>;
@@ -194,6 +195,34 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("API", () => {
     const demo = await newUser("ana@demo.com");
     expect((await call(updateMe, { as: demo, body: { name: "Invasor" } })).status).toBe(403);
     expect((await call(changePassword, { body: { currentPassword: "segredo1", newPassword: "segredo2" } })).status).toBe(403);
+  });
+
+  it("preenche os meses vazios da demo, sem duplicar nem tocar em outras carteiras", async () => {
+    const other = await newWallet("bia@teste.com");
+    const ana = await newWallet("ana@demo.com");
+    const carlos = await newUser("carlos@demo.com");
+    await call(joinCouple, { as: carlos, body: { inviteCode: ana.inviteCode } });
+    const own = await call(createTx, { as: ana.token, body: tx(ana.categories[0].id, { description: "De um visitante" }) });
+
+    const enter = () => call(login, { body: { email: "ana@demo.com", password: "segredo1" } });
+    expect((await enter()).status).toBe(200);
+    const { data } = await call(dashboard);
+    expect(data.monthlyData.every((m: { income: number }) => m.income > 0)).toBe(true);
+    expect(data.settlement.transfer).not.toBeNull();
+
+    const total = await prisma.transaction.count();
+    await Promise.all([enter(), enter()]);
+    expect(await prisma.transaction.count()).toBe(total);
+    expect(await prisma.transaction.count({ where: { id: own.data.id } })).toBe(1);
+    expect(await prisma.transaction.count({ where: { date: { gt: new Date(todayISO()) } } })).toBe(0);
+    expect((await call(listTx, { as: other.token })).data.total).toBe(0);
+
+    // Virou o mês: só o que falta é criado.
+    const month = getCurrentMonth();
+    await prisma.transaction.deleteMany({ where: { date: { gte: new Date(`${month}-01`) } } });
+    await enter();
+    expect(await prisma.transaction.count()).toBe(total);
+    expect((await call(listTx, { query: `month=${shiftMonth(month, -1)}&q=Aluguel` })).data.total).toBe(1);
   });
 
   it("renovar o convite invalida o código antigo", async () => {
