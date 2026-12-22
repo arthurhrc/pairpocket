@@ -36,12 +36,12 @@ export function percentDiff(current: number, previous: number): number | null {
   return Math.round(((current - previous) / previous) * 100);
 }
 
-/** Média mensal por categoria nos 3 meses anteriores, contando só os meses que têm lançamentos. */
+/** Média mensal por categoria, em centavos, nos 3 meses anteriores, contando só os meses que têm lançamentos. */
 export function categoryAverages(txs: FinanceTx[], month: string): Record<string, number> {
   const previous = [1, 2, 3].map((i) => inMonth(txs, shiftMonth(month, -i))).filter((m) => m.length > 0);
   if (previous.length === 0) return {};
   const byCategory = expenseByCategory(previous.flat());
-  return Object.fromEntries(Object.entries(byCategory).map(([id, total]) => [id, total / previous.length]));
+  return Object.fromEntries(Object.entries(byCategory).map(([id, total]) => [id, Math.round(total / previous.length)]));
 }
 
 export function summarizeCategories(

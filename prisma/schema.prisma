@@ -61,7 +61,8 @@ model Category {
 model Transaction {
   id          String   @id @default(cuid())
   type        String
-  amount      Float
+  /// Centavos. Dinheiro nunca passa por ponto flutuante.
+  amount      Int      @map("amountCents")
   description String
   date        DateTime
   isRecurring Boolean  @default(false)
@@ -82,7 +83,8 @@ model Transaction {
 model Budget {
   id          String   @id @default(cuid())
   month       String
-  limitAmount Float
+  /// Centavos
+  limitAmount Int      @map("limitCents")
   coupleId    String
   categoryId  String
   couple      Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
@@ -96,7 +98,8 @@ model Budget {
 model Goal {
   id            String   @id @default(cuid())
   month         String
-  targetAmount  Float
+  /// Centavos
+  targetAmount  Int       @map("targetCents")
   name          String?
   targetDate    String?
   coupleId      String

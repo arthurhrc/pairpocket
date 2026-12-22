@@ -94,8 +94,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("API", () => {
     const created = await call(createTx, { as: token, body: tx(categories[0].id) });
     expect(created.status).toBe(201);
 
-    const patched = await call(patchTx, { id: created.data.id, body: { amount: 55.555, isRecurring: true } });
-    expect(patched.data).toMatchObject({ amount: 55.56, isRecurring: true, description: "Mercado" });
+    const patched = await call(patchTx, { id: created.data.id, body: { amount: 5556, isRecurring: true } });
+    expect(patched.data).toMatchObject({ amount: 5556, isRecurring: true, description: "Mercado" });
 
     // O último dia do mês pertence ao próprio mês, em qualquer fuso.
     expect((await call(listTx, { query: "month=2026-05" })).data.total).toBe(1);
@@ -108,7 +108,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("API", () => {
 
   it("rejeita transação inválida", async () => {
     const { token, categories } = await newWallet("ana@teste.com");
-    for (const extra of [{ amount: 0 }, { amount: 0.001 }, { date: "2026-02-31" }, { description: "<b></b>" }, { categoryId: "x" }]) {
+    for (const extra of [{ amount: 0 }, { amount: 55.5 }, { amount: 2_000_000_001 }, { date: "2026-02-31" }, { description: "<b></b>" }, { categoryId: "x" }]) {
       const res = await call(createTx, { as: token, body: tx(categories[0].id, extra) });
       expect(res.status, JSON.stringify(extra)).toBe(400);
     }
@@ -262,15 +262,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("API", () => {
   it("resume o mês no dashboard", async () => {
     const { token, categories } = await newWallet("ana@teste.com");
     const id = categories[0].id;
-    await call(createTx, { as: token, body: tx(id, { amount: 0.1 }) });
-    await call(createTx, { as: token, body: tx(id, { amount: 0.2 }) });
-    await call(createTx, { as: token, body: tx(id, { type: "income", amount: 1000 }) });
-    await call(createTx, { as: token, body: tx(id, { amount: 0.1, date: "2026-04-01" }) });
+    await call(createTx, { as: token, body: tx(id, { amount: 10 }) });
+    await call(createTx, { as: token, body: tx(id, { amount: 20 }) });
+    await call(createTx, { as: token, body: tx(id, { type: "income", amount: 100_000 }) });
+    await call(createTx, { as: token, body: tx(id, { amount: 10, date: "2026-04-01" }) });
 
     const { data } = await call(dashboard, { query: "month=2026-05" });
-    expect(data).toMatchObject({ totalIncome: 1000, totalExpense: 0.3, balance: 999.7 });
+    expect(data).toMatchObject({ totalIncome: 100_000, totalExpense: 30, balance: 99_970 });
     expect(data.monthlyData).toHaveLength(6);
-    expect(data.insights).toMatchObject({ expenseDiff: 200, incomeDiff: null, prevMonthExpense: 0.1 });
-    expect(data.byCategory[0]).toMatchObject({ total: 0.3, isOverspending: true });
+    expect(data.insights).toMatchObject({ expenseDiff: 200, incomeDiff: null, prevMonthExpense: 10 });
+    expect(data.byCategory[0]).toMatchObject({ total: 30, isOverspending: true });
   });
 });

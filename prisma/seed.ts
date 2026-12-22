@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
+const cents = (reais: number) => Math.round(reais * 100);
 const prisma = new PrismaClient();
 
 const CATEGORIES = [
@@ -64,33 +65,33 @@ async function main() {
     const carlosSalary = 4800 + (mo % 3 === 0 ? 500 : 0);
 
     transactions.push(
-      { type: "income", amount: anaSalary, description: "Salário - Ana", date: dateInPast(mo, 5), categoryId: catMap["Salário"].id, userId: ana.id, coupleId: couple.id },
-      { type: "income", amount: carlosSalary, description: "Salário - Carlos", date: dateInPast(mo, 6), categoryId: catMap["Salário"].id, userId: carlos.id, coupleId: couple.id },
-      { type: "expense", amount: 1800, description: "Aluguel", date: dateInPast(mo, 10), categoryId: catMap["Moradia"].id, userId: ana.id, coupleId: couple.id, isRecurring: true },
-      { type: "expense", amount: 89, description: "Internet + TV", date: dateInPast(mo, 10), categoryId: catMap["Serviços"].id, userId: carlos.id, coupleId: couple.id, isRecurring: true },
-      { type: "expense", amount: 45, description: "Luz", date: dateInPast(mo, 12), categoryId: catMap["Serviços"].id, userId: ana.id, coupleId: couple.id },
-      { type: "expense", amount: 520 + Math.random() * 100, description: "Mercado semanal", date: dateInPast(mo, 8), categoryId: catMap["Alimentação"].id, userId: ana.id, coupleId: couple.id },
-      { type: "expense", amount: 180 + Math.random() * 50, description: "Restaurante", date: dateInPast(mo, 14), categoryId: catMap["Alimentação"].id, userId: carlos.id, coupleId: couple.id },
-      { type: "expense", amount: 220 + Math.random() * 80, description: "Gasolina", date: dateInPast(mo, 7), categoryId: catMap["Transporte"].id, userId: carlos.id, coupleId: couple.id },
-      { type: "expense", amount: 55, description: "Netflix + Spotify", date: dateInPast(mo, 3), categoryId: catMap["Lazer"].id, userId: ana.id, coupleId: couple.id, isRecurring: true },
-      { type: "expense", amount: 280, description: "Plano de saúde", date: dateInPast(mo, 5), categoryId: catMap["Saúde"].id, userId: ana.id, coupleId: couple.id, isRecurring: true },
+      { type: "income", amount: cents(anaSalary), description: "Salário - Ana", date: dateInPast(mo, 5), categoryId: catMap["Salário"].id, userId: ana.id, coupleId: couple.id },
+      { type: "income", amount: cents(carlosSalary), description: "Salário - Carlos", date: dateInPast(mo, 6), categoryId: catMap["Salário"].id, userId: carlos.id, coupleId: couple.id },
+      { type: "expense", amount: cents(1800), description: "Aluguel", date: dateInPast(mo, 10), categoryId: catMap["Moradia"].id, userId: ana.id, coupleId: couple.id, isRecurring: true },
+      { type: "expense", amount: cents(89), description: "Internet + TV", date: dateInPast(mo, 10), categoryId: catMap["Serviços"].id, userId: carlos.id, coupleId: couple.id, isRecurring: true },
+      { type: "expense", amount: cents(45), description: "Luz", date: dateInPast(mo, 12), categoryId: catMap["Serviços"].id, userId: ana.id, coupleId: couple.id },
+      { type: "expense", amount: cents(520 + Math.random() * 100), description: "Mercado semanal", date: dateInPast(mo, 8), categoryId: catMap["Alimentação"].id, userId: ana.id, coupleId: couple.id },
+      { type: "expense", amount: cents(180 + Math.random() * 50), description: "Restaurante", date: dateInPast(mo, 14), categoryId: catMap["Alimentação"].id, userId: carlos.id, coupleId: couple.id },
+      { type: "expense", amount: cents(220 + Math.random() * 80), description: "Gasolina", date: dateInPast(mo, 7), categoryId: catMap["Transporte"].id, userId: carlos.id, coupleId: couple.id },
+      { type: "expense", amount: cents(55), description: "Netflix + Spotify", date: dateInPast(mo, 3), categoryId: catMap["Lazer"].id, userId: ana.id, coupleId: couple.id, isRecurring: true },
+      { type: "expense", amount: cents(280), description: "Plano de saúde", date: dateInPast(mo, 5), categoryId: catMap["Saúde"].id, userId: ana.id, coupleId: couple.id, isRecurring: true },
     );
 
     if (mo % 2 === 0) {
       transactions.push(
-        { type: "expense", amount: 350 + Math.random() * 200, description: "Roupas", date: dateInPast(mo, 20), categoryId: catMap["Vestuário"].id, userId: ana.id, coupleId: couple.id },
+        { type: "expense", amount: cents(350 + Math.random() * 200), description: "Roupas", date: dateInPast(mo, 20), categoryId: catMap["Vestuário"].id, userId: ana.id, coupleId: couple.id },
       );
     }
     if (mo % 3 === 0) {
       transactions.push(
-        { type: "income", amount: 800, description: "Freelance", date: dateInPast(mo, 18), categoryId: catMap["Salário"].id, userId: carlos.id, coupleId: couple.id },
+        { type: "income", amount: cents(800), description: "Freelance", date: dateInPast(mo, 18), categoryId: catMap["Salário"].id, userId: carlos.id, coupleId: couple.id },
       );
     }
     if (mo === 0) {
       transactions.push(
-        { type: "expense", amount: 120, description: "Academia", date: dateInPast(0, 3), categoryId: catMap["Saúde"].id, userId: carlos.id, coupleId: couple.id, isRecurring: true },
-        { type: "expense", amount: 85, description: "Veterinário - Thor", date: dateInPast(0, 9), categoryId: catMap["Pet"].id, userId: ana.id, coupleId: couple.id },
-        { type: "expense", amount: 450, description: "Curso de inglês", date: dateInPast(0, 2), categoryId: catMap["Educação"].id, userId: carlos.id, coupleId: couple.id },
+        { type: "expense", amount: cents(120), description: "Academia", date: dateInPast(0, 3), categoryId: catMap["Saúde"].id, userId: carlos.id, coupleId: couple.id, isRecurring: true },
+        { type: "expense", amount: cents(85), description: "Veterinário - Thor", date: dateInPast(0, 9), categoryId: catMap["Pet"].id, userId: ana.id, coupleId: couple.id },
+        { type: "expense", amount: cents(450), description: "Curso de inglês", date: dateInPast(0, 2), categoryId: catMap["Educação"].id, userId: carlos.id, coupleId: couple.id },
       );
     }
   }
@@ -101,9 +102,9 @@ async function main() {
 
   const currentMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;
   await Promise.all([
-    prisma.budget.create({ data: { coupleId: couple.id, categoryId: catMap["Alimentação"].id, month: currentMonth, limitAmount: 800 } }),
-    prisma.budget.create({ data: { coupleId: couple.id, categoryId: catMap["Lazer"].id, month: currentMonth, limitAmount: 300 } }),
-    prisma.budget.create({ data: { coupleId: couple.id, categoryId: catMap["Transporte"].id, month: currentMonth, limitAmount: 400 } }),
+    prisma.budget.create({ data: { coupleId: couple.id, categoryId: catMap["Alimentação"].id, month: currentMonth, limitAmount: cents(800) } }),
+    prisma.budget.create({ data: { coupleId: couple.id, categoryId: catMap["Lazer"].id, month: currentMonth, limitAmount: cents(300) } }),
+    prisma.budget.create({ data: { coupleId: couple.id, categoryId: catMap["Transporte"].id, month: currentMonth, limitAmount: cents(400) } }),
   ]);
 
   console.log("✅ Seed concluído!");

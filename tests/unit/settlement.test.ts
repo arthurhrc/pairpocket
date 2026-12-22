@@ -21,8 +21,8 @@ describe("acerto de contas", () => {
   });
 
   it("não perde centavos em valores ímpares", () => {
-    expect(settle([paid("a", 0.01, 0.5), paid("c", 0.01, 0.5)], [ana, caio])?.transfer).toBeNull();
-    expect(settle([paid("a", 10.01, 0.5)], [ana, caio])?.transfer?.amount).toBeCloseTo(5, 1);
+    expect(settle([paid("a", 1, 0.5), paid("c", 1, 0.5)], [ana, caio])?.transfer).toBeNull();
+    expect(settle([paid("a", 1001, 0.5)], [ana, caio])?.transfer?.amount).toBe(500);
   });
 
   it("não existe com uma pessoa só", () => expect(settle([], [ana])).toBeNull());

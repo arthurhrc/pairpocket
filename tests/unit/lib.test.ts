@@ -18,7 +18,7 @@ describe("convite", () => {
 
 describe("CSV", () => {
   const tx = {
-    type: "expense", amount: 1234.5, description: '=HYPERLINK("x");y', date: "2026-05-01T00:00:00.000Z",
+    type: "expense", amount: 123450, description: '=HYPERLINK("x");y', date: "2026-05-01T00:00:00.000Z",
     category: { name: "Lazer" }, user: { name: "Ana" },
   } as TransactionWithRelations;
 

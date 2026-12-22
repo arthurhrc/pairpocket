@@ -1,4 +1,4 @@
-import { roundCents, sumCents } from "./money";
+import { sumCents } from "./money";
 import type { Settlement } from "@/types";
 
 interface SplitTx {
@@ -19,7 +19,7 @@ export function settle(txs: SplitTx[], members: { id: string; name: string }[]):
   const shared = txs.filter((t) => t.type === "expense" && t.splitRatio !== null);
 
   const owedTo = (id: string) =>
-    sumCents(shared.filter((t) => t.userId === id).map((t) => t.amount - roundCents(t.amount * t.splitRatio!)));
+    sumCents(shared.filter((t) => t.userId === id).map((t) => t.amount - Math.round(t.amount * t.splitRatio!)));
   const net = sumCents([owedTo(a.id), -owedTo(b.id)]);
   const [creditor, debtor] = net >= 0 ? [a, b] : [b, a];
 

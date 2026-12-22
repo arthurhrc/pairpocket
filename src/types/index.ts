@@ -19,6 +19,7 @@ export interface UserSession {
 export interface TransactionWithRelations {
   id: string;
   type: TransactionType;
+  /** Centavos, como todos os valores deste arquivo. */
   amount: number;
   description: string;
   date: string;
