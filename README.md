@@ -8,32 +8,25 @@ Sistema de controle financeiro para casais. Gerencie receitas, despesas e metas 
 
 ### Finanças compartilhadas
 - **Carteira compartilhada** — saldo unificado do casal com visibilidade individual
-- **Categorias personalizáveis** — Moradia, Alimentação, Saúde e muito mais
-- **Gráficos interativos** — pizza por categoria + histórico de 6 meses
-- **Metas de economia** — defina metas mensais com previsão de conclusão baseada na tendência
-- **Split de despesas** — controle de quem pagou o quê
-- **Despesas recorrentes** — marque gastos fixos mensais
+- **Divisão de despesas** — meio a meio, proporcional à renda ou personalizada, com o acerto do mês mostrando quem deve a quem
+- **Orçamentos por categoria** — limite mensal com aviso a partir de 80%
+- **Recorrentes** — o app avisa o que falta lançar no mês e lança tudo de uma vez
+- **Metas de economia** — meta mensal com previsão baseada nos últimos meses
+- **Categorias personalizáveis** — ao excluir uma em uso, os lançamentos são movidos para outra
 
 ### Análise e insights
-- **Resumo financeiro mensal** — comparativo com mês anterior por categoria
-- **Score de saúde financeira** — pontuação 0–100 baseada em taxa de economia e tendência
-- **Alertas de gastos acima da média** — badge quando uma categoria supera a média dos últimos 3 meses
-- **Comparativo mês a mês** — receitas, despesas e saldo lado a lado com variação percentual
-- **Previsão de metas** — estimativa baseada na média de economia dos últimos meses
-
-### Notificações e exportação
-- **Notificações in-app** — alertas de despesas recorrentes pendentes e status de metas
-- **Exportação CSV** — relatório mensal de transações com uma exportação de resumo por categoria
+- **Gráficos** — despesas por categoria e histórico de 6 meses
+- **Comparativo mês a mês** — receitas, despesas e saldo com variação percentual
+- **Score de saúde financeira** — pontuação de 0 a 100 baseada em economia e tendência
+- **Notificações in-app** — orçamentos, recorrentes pendentes e metas
+- **Exportação CSV** — respeita os filtros aplicados na tela
 
 ### Segurança
-- **Rate limiting** — proteção contra brute force nos endpoints de autenticação (5 tentativas/min no login, 3 no cadastro)
-- **Validação de ownership** — todas as operações em transações verificam se pertencem ao casal autenticado
-- **Sanitização de inputs** — remoção de tags HTML e caracteres de controle nos campos de texto
-- **Limite de tamanho de requisição** — payloads limitados a 16 KB nas rotas críticas
-- **Validação de schema reforçada** — limites de tamanho e formato em todos os endpoints
-
-### Onboarding
-- **Fluxo guiado de convite** — stepper visual para criar carteira, compartilhar código e vincular parceiro(a)
+- **Isolamento por carteira** — toda rota filtra pelo casal da sessão
+- **Sessões** — cookie `httpOnly`, e trocar a senha derruba os outros aparelhos
+- **Validação com Zod** — em todos os endpoints, com limite de 16 KB por requisição
+- **Verificação de origem** — nas requisições que alteram dados
+- **Rate limiting** — em login, cadastro, convite e troca de senha. É em memória, por instância do servidor
 
 ## Stack
 
@@ -45,7 +38,8 @@ Sistema de controle financeiro para casais. Gerencie receitas, despesas e metas 
 | Backend | Next.js Route Handlers |
 | Banco de dados | Prisma + PostgreSQL (Neon) |
 | Deploy | Vercel |
-| Testes | Vitest + Testing Library |
+| Testes | Vitest, com integração em PostgreSQL real |
+| CI | GitHub Actions |
 
 ## Rodando localmente
 
@@ -55,17 +49,18 @@ git clone https://github.com/arthurhrc/pairpocket.git
 cd pairpocket
 
 # 2. Instale as dependências
-npm install
+yarn install
 
 # 3. Configure as variáveis de ambiente
 cp .env.example .env
 # Edite .env com sua DATABASE_URL do Neon (neon.tech)
 
 # 4. Sincronize o banco de dados
-npx prisma db push
+yarn prisma migrate deploy
+yarn db:seed # opcional: cria o casal demo (apaga os dados existentes)
 
 # 5. Inicie o servidor
-npm run dev
+yarn dev
 ```
 
 Acesse: [http://localhost:3000](http://localhost:3000)
@@ -82,38 +77,33 @@ Acesse: [http://localhost:3000](http://localhost:3000)
 ```text
 src/
 ├── app/
-│   ├── (auth)/          # Login e cadastro
-│   ├── (dashboard)/     # Dashboard, transações, categorias, metas
-│   ├── api/             # Route Handlers (REST API)
-│   │   ├── auth/        # Login, registro, logout, sessão
-│   │   ├── dashboard/   # Dados do dashboard com insights
-│   │   ├── notifications/ # Notificações de recorrentes e metas
-│   │   └── ...
-│   └── page.tsx         # Landing page
-├── components/
-│   ├── ui/              # Componentes base (Button, Card, Dialog...)
-│   ├── dashboard/       # Gráficos, insights, score, notificações
-│   └── onboarding/      # Fluxo de convite de casal
+│   ├── (auth)/        # Login e cadastro
+│   ├── (dashboard)/   # Dashboard, transações, orçamentos, metas, categorias, configurações
+│   └── api/           # Route Handlers
+├── components/        # Componentes por área, e os de base em ui/
 ├── lib/
-│   ├── auth.ts          # Helpers de sessão
-│   ├── export.ts        # Exportação CSV
-│   ├── rate-limit.ts    # Rate limiting in-memory
-│   ├── sanitize.ts      # Sanitização de inputs
-│   └── utils.ts         # Utilitários
-└── types/               # Tipos TypeScript compartilhados
-prisma/
-├── schema.prisma        # Schema do banco
-├── seed.ts              # Dados de demonstração
-└── migrations/          # Histórico de migrações
+│   ├── api.ts         # Sessão, validação e erros comuns a todas as rotas
+│   ├── dates.ts       # Regras de data (dia em UTC, "hoje" no fuso do Brasil)
+│   ├── money.ts       # Leitura, soma em centavos e formatação
+│   ├── finance.ts     # Totais, médias e previsões
+│   └── settlement.ts  # Divisão de despesas e acerto
+└── proxy.ts           # Proteção de páginas e verificação de origem
 tests/
-└── unit/                # Testes unitários com Vitest
+├── unit/
+└── integration/       # Rotas da API contra um banco de teste
 ```
 
 ## Testes
 
 ```bash
-npm test           # Rodar todos os testes
-npm run test:watch # Modo watch
+yarn test        # Unitários
+yarn lint
+yarn typecheck
+
+# Integração: use um banco descartável, ele é limpo a cada teste
+export TEST_DATABASE_URL="postgresql://postgres:postgres@localhost:5432/pairpocket_test"
+DATABASE_URL=$TEST_DATABASE_URL DIRECT_URL=$TEST_DATABASE_URL yarn prisma migrate deploy
+yarn test
 ```
 
 ---
