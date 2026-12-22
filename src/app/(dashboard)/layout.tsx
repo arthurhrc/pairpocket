@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ErrorState } from "@/components/ui/error-state";
 import { Spinner } from "@/components/ui/spinner";
-import { api } from "@/lib/client";
+import { api, MUTATION_EVENT, PROFILE_EVENT } from "@/lib/client";
 import { useApi } from "@/lib/use-api";
 import { cn, getInitials } from "@/lib/utils";
 import type { AppNotification, UserSession } from "@/types";
@@ -20,8 +20,8 @@ import type { AppNotification, UserSession } from "@/types";
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { data: user, error, reload } = useApi<UserSession>("/api/auth/me");
-  const { data: notifications = [] } = useApi<AppNotification[]>("/api/notifications");
+  const { data: user, error, reload } = useApi<UserSession>("/api/auth/me", { reloadOn: PROFILE_EVENT });
+  const { data: notifications = [] } = useApi<AppNotification[]>("/api/notifications", { reloadOn: MUTATION_EVENT });
   const [moreOpen, setMoreOpen] = useState(false);
 
   async function handleLogout() {

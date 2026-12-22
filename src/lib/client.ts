@@ -1,3 +1,8 @@
+/** Disparado após qualquer alteração bem-sucedida, para telas que ficam sempre montadas se atualizarem. */
+export const MUTATION_EVENT = "pairpocket:mutation";
+/** Disparado quando a pessoa logada muda o próprio perfil. */
+export const PROFILE_EVENT = "pairpocket:profile";
+
 /** fetch para a API do próprio app: devolve o JSON tipado ou lança um Error com mensagem exibível. */
 export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   let res: Response;
@@ -13,6 +18,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
     throw new Error("Sem conexão. Verifique a internet e tente novamente.");
   }
 
+  if (res.ok && init?.method && !path.startsWith("/api/auth/")) window.dispatchEvent(new Event(MUTATION_EVENT));
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
   if (!res.ok) {
