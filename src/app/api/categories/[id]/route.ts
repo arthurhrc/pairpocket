@@ -1,51 +1,38 @@
-import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
-import { getSession } from "@/lib/auth";
+import { NextResponse } from "next/server";
+import { ApiError, coupleRoute, isPrismaError, parseBody } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
+import { categorySchema } from "@/lib/schemas";
 
-const patchSchema = z.object({
-  name: z.string().min(1).max(50).optional(),
-  icon: z.string().min(1).max(8).optional(),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+type Params = { id: string };
+
+export const PATCH = coupleRoute<Params>(async (req, { coupleId, params: { id } }) => {
+  const data = await parseBody(req, categorySchema.partial());
+  const updated = await prisma.category.update({ where: { id, coupleId }, data }).catch((e) => {
+    if (isPrismaError(e, "P2025")) throw new ApiError(404, "Categoria não encontrada");
+    if (isPrismaError(e, "P2002")) throw new ApiError(409, "Já existe uma categoria com esse nome");
+    throw e;
+  });
+  return NextResponse.json(updated);
 });
 
-export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
-  if (!session.user.coupleId) return NextResponse.json({ error: "Sem casal" }, { status: 404 });
+/** Com lançamentos na categoria, exige `?moveTo=<id>` indicando para onde eles vão. */
+export const DELETE = coupleRoute<Params>(async (req, { coupleId, params: { id } }) => {
+  const moveTo = req.nextUrl.searchParams.get("moveTo");
 
-  const { id } = await params;
+  await prisma.$transaction(async (tx) => {
+    const category = await tx.category.findFirst({ where: { id, coupleId } });
+    if (!category) throw new ApiError(404, "Categoria não encontrada");
 
-  const existing = await prisma.category.findFirst({
-    where: { id, coupleId: session.user.coupleId },
+    if (moveTo) {
+      const target = await tx.category.findFirst({ where: { id: moveTo, coupleId, NOT: { id } } });
+      if (!target) throw new ApiError(400, "Categoria de destino inválida");
+      await tx.transaction.updateMany({ where: { categoryId: id, coupleId }, data: { categoryId: moveTo } });
+    } else if ((await tx.transaction.count({ where: { categoryId: id } })) > 0) {
+      throw new ApiError(409, "Esta categoria tem lançamentos. Escolha para onde movê-los.");
+    }
+
+    await tx.budget.deleteMany({ where: { categoryId: id, coupleId } });
+    await tx.category.delete({ where: { id, coupleId } });
   });
-  if (!existing) return NextResponse.json({ error: "Categoria não encontrada" }, { status: 404 });
-
-  const body = await req.json();
-  const parsed = patchSchema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: "Dados inválidos" }, { status: 400 });
-
-  const updated = await prisma.category.update({
-    where: { id, coupleId: session.user.coupleId },
-    data: parsed.data,
-  });
-
-  return NextResponse.json(updated);
-}
-
-export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
-  if (!session.user.coupleId) return NextResponse.json({ error: "Sem casal" }, { status: 404 });
-
-  const { id } = await params;
-
-  const existing = await prisma.category.findFirst({
-    where: { id, coupleId: session.user.coupleId },
-  });
-  if (!existing) return NextResponse.json({ error: "Categoria não encontrada" }, { status: 404 });
-
-  await prisma.category.delete({ where: { id } });
-
   return new NextResponse(null, { status: 204 });
-}
+});

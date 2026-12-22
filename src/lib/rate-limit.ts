@@ -3,6 +3,7 @@ interface RateLimitEntry {
   resetAt: number;
 }
 
+const MAX_ENTRIES = 10_000;
 const store = new Map<string, RateLimitEntry>();
 
 export function rateLimit(key: string, limit: number, windowMs: number): { allowed: boolean; retryAfter: number } {
@@ -10,6 +11,9 @@ export function rateLimit(key: string, limit: number, windowMs: number): { allow
   const entry = store.get(key);
 
   if (!entry || now > entry.resetAt) {
+    if (store.size >= MAX_ENTRIES) {
+      for (const [k, e] of store) if (now > e.resetAt) store.delete(k);
+    }
     store.set(key, { count: 1, resetAt: now + windowMs });
     return { allowed: true, retryAfter: 0 };
   }

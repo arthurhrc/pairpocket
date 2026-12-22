@@ -1,58 +1,24 @@
-import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { ApiError, enforceRateLimit, parseBody, route } from "@/lib/api";
+import { startSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { createSessionToken } from "@/lib/auth";
-import { rateLimit, getRateLimitKey } from "@/lib/rate-limit";
+import { emailSchema } from "@/lib/schemas";
 
-const schema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
+const schema = z.object({ email: emailSchema, password: z.string().min(1).max(128) });
+
+// Comparado quando o e-mail não existe, para o tempo de resposta não revelar quem tem conta.
+const DUMMY_HASH = bcrypt.hashSync("pairpocket", 12);
+
+export const POST = route(async (req) => {
+  enforceRateLimit(req, "login", 5);
+  const { email, password } = await parseBody(req, schema);
+
+  const user = await prisma.user.findUnique({ where: { email } });
+  const valid = await bcrypt.compare(password, user?.password ?? DUMMY_HASH);
+  if (!user || !valid) throw new ApiError(401, "E-mail ou senha incorretos");
+
+  await startSession(user.id);
+  return NextResponse.json({ id: user.id, name: user.name, email: user.email, coupleId: user.coupleId });
 });
-
-export async function POST(req: NextRequest) {
-  const { allowed, retryAfter } = rateLimit(getRateLimitKey(req, "login"), 5, 60_000);
-  if (!allowed) {
-    return NextResponse.json(
-      { error: "Muitas tentativas. Tente novamente em instantes." },
-      { status: 429, headers: { "Retry-After": String(retryAfter) } }
-    );
-  }
-
-  try {
-    const body = await req.json();
-    const parsed = schema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Dados inválidos" }, { status: 400 });
-    }
-    const { email, password } = parsed.data;
-
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      return NextResponse.json({ error: "Credenciais inválidas" }, { status: 401 });
-    }
-
-    const valid = await bcrypt.compare(password, user.password);
-    if (!valid) {
-      return NextResponse.json({ error: "Credenciais inválidas" }, { status: 401 });
-    }
-
-    const token = createSessionToken();
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-    await prisma.session.create({ data: { userId: user.id, token, expiresAt } });
-
-    const cookieStore = await cookies();
-    cookieStore.set("session_token", token, {
-      httpOnly: true,
-      path: "/",
-      maxAge: 30 * 24 * 60 * 60,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-    });
-
-    return NextResponse.json({ id: user.id, name: user.name, email: user.email, coupleId: user.coupleId });
-  } catch {
-    return NextResponse.json({ error: "Erro interno" }, { status: 500 });
-  }
-}
