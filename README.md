@@ -57,7 +57,7 @@ cp .env.example .env
 
 # 4. Sincronize o banco de dados
 yarn prisma migrate deploy
-yarn db:seed # opcional: cria o casal demo (apaga os dados existentes)
+yarn db:seed # opcional: recria o casal demo (não roda se houver outros usuários)
 
 # 5. Inicie o servidor
 yarn dev
