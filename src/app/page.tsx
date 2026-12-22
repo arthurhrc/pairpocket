@@ -6,7 +6,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { TestimonialsCarousel } from "@/components/landing/testimonials-carousel";
 
 
 const features = [
@@ -18,6 +17,11 @@ const features = [
   { icon: PiggyBank, title: "Orçamentos", desc: "Limites por categoria, com aviso antes de estourar." },
 ];
 
+const steps = [
+  { title: "Criem a carteira", desc: "Uma pessoa cria a conta e envia o código de convite para a outra." },
+  { title: "Lancem os gastos", desc: "Digam quem pagou e como dividir. As contas fixas voltam todo mês com um clique." },
+  { title: "Acertem no fim do mês", desc: "O PairPocket mostra quem deve a quem e quanto vocês guardaram." },
+];
 
 export default function LandingPage() {
   return (
@@ -139,9 +143,19 @@ export default function LandingPage() {
       <section className="bg-gray-50 py-20 md:py-28">
         <div className="mx-auto max-w-6xl px-4">
           <div className="mb-12 text-center">
-            <h2 className="text-3xl font-bold text-gray-900 md:text-4xl">Casais que transformaram suas finanças</h2>
+            <h2 className="text-3xl font-bold text-gray-900 md:text-4xl">Como funciona</h2>
           </div>
-          <TestimonialsCarousel />
+          <ol className="grid gap-6 md:grid-cols-3">
+            {steps.map((step, i) => (
+              <li key={step.title} className="rounded-xl border border-gray-200 bg-white p-6">
+                <span className="mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-indigo-600 font-bold text-white" aria-hidden>
+                  {i + 1}
+                </span>
+                <h3 className="mb-2 font-semibold text-gray-900">{step.title}</h3>
+                <p className="text-sm text-gray-600">{step.desc}</p>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
