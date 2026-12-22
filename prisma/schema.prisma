@@ -9,16 +9,18 @@ datasource db {
 }
 
 model User {
-  id           String        @id @default(cuid())
-  name         String
-  email        String        @unique
-  password     String
-  avatarUrl    String?
-  createdAt    DateTime      @default(now())
-  coupleId     String?
-  couple       Couple?       @relation(fields: [coupleId], references: [id])
-  transactions Transaction[]
-  sessions     Session[]
+  id               String              @id @default(cuid())
+  name             String
+  email            String              @unique
+  password         String
+  avatarUrl        String?
+  createdAt        DateTime            @default(now())
+  coupleId         String?
+  couple           Couple?             @relation(fields: [coupleId], references: [id])
+  transactions     Transaction[]
+  sessions         Session[]
+  paymentsMade     SettlementPayment[] @relation("paidBy")
+  paymentsReceived SettlementPayment[] @relation("paidTo")
 }
 
 model Session {
@@ -33,14 +35,15 @@ model Session {
 }
 
 model Couple {
-  id           String        @id @default(cuid())
-  inviteCode   String        @unique @default(cuid())
-  createdAt    DateTime      @default(now())
-  members      User[]
-  categories   Category[]
-  transactions Transaction[]
-  budgets      Budget[]
-  goals        Goal[]
+  id                 String              @id @default(cuid())
+  inviteCode         String              @unique @default(cuid())
+  createdAt          DateTime            @default(now())
+  members            User[]
+  categories         Category[]
+  transactions       Transaction[]
+  budgets            Budget[]
+  goals              Goal[]
+  settlementPayments SettlementPayment[]
 }
 
 model Category {
@@ -48,6 +51,8 @@ model Category {
   name         String
   icon         String
   color        String
+  /// "income" ou "expense"
+  type         String        @default("expense")
   isDefault    Boolean       @default(false)
   coupleId     String
   couple       Couple        @relation(fields: [coupleId], references: [id], onDelete: Cascade)
@@ -96,16 +101,42 @@ model Budget {
 }
 
 model Goal {
-  id            String   @id @default(cuid())
-  month         String
+  id           String   @id @default(cuid())
+  month        String
   /// Centavos
-  targetAmount  Int       @map("targetCents")
-  name          String?
-  targetDate    String?
-  coupleId      String
-  couple        Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
-  createdAt     DateTime @default(now())
+  targetAmount Int      @map("targetCents")
+  name         String?
+  targetDate   String?
+  coupleId     String
+  couple       Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
 
   @@unique([coupleId, month])
   @@index([coupleId])
+}
+
+/// Pagamento do acerto de contas de um mês.
+model SettlementPayment {
+  id         String   @id @default(cuid())
+  month      String
+  /// Centavos
+  amount     Int      @map("amountCents")
+  coupleId   String
+  fromUserId String
+  toUserId   String
+  createdAt  DateTime @default(now())
+  couple     Couple   @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  from       User     @relation("paidBy", fields: [fromUserId], references: [id], onDelete: Cascade)
+  to         User     @relation("paidTo", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@index([coupleId, month])
+}
+
+/// Contagem de tentativas por chave (hash). `resetAt` em milissegundos desde 1970.
+model RateLimit {
+  key     String @id
+  count   Int
+  resetAt BigInt
+
+  @@index([resetAt])
 }

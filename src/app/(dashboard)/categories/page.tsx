@@ -11,7 +11,6 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toaster";
-import { isIncomeCategory } from "@/lib/categories";
 import { api, errorMessage } from "@/lib/client";
 import { useApi } from "@/lib/use-api";
 import type { Category } from "@/types";
@@ -46,7 +45,7 @@ export default function CategoriesPage() {
 
   const usage = toDelete?.transactionCount ?? 0;
   const destinations = toDelete
-    ? (categories ?? []).filter((c) => c.id !== toDelete.id && isIncomeCategory(c) === isIncomeCategory(toDelete))
+    ? (categories ?? []).filter((c) => c.id !== toDelete.id && c.type === toDelete.type)
     : [];
 
   return (
@@ -65,8 +64,8 @@ export default function CategoriesPage() {
         <div className="flex h-64 items-center justify-center"><Spinner /></div>
       ) : (
         [
-          { title: "Despesas", items: categories.filter((c) => !isIncomeCategory(c)) },
-          { title: "Receitas", items: categories.filter(isIncomeCategory) },
+          { title: "Despesas", items: categories.filter((c) => c.type === "expense") },
+          { title: "Receitas", items: categories.filter((c) => c.type === "income") },
         ].map((group) => (
           <section key={group.title} className="space-y-3">
             <h2 className="text-sm font-semibold text-gray-600">{group.title}</h2>

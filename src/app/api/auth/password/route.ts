@@ -10,7 +10,7 @@ const schema = z.object({ currentPassword: z.string().min(1).max(128), newPasswo
 
 export const POST = authedRoute(async (req, { user, sessionId }) => {
   assertNotDemo(user);
-  enforceRateLimit(req, "password", 5, user.id);
+  await enforceRateLimit(req, "password", 5, user.id);
   const { currentPassword, newPassword } = await parseBody(req, schema);
 
   if (!(await bcrypt.compare(currentPassword, user.password))) throw new ApiError(400, "Senha atual incorreta");

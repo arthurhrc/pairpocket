@@ -27,5 +27,6 @@ export const transactionSchema = z.object({
 export const categorySchema = z.object({
   name: text(1, 50),
   icon: z.string().min(1).max(8),
+  type: z.enum(["income", "expense"]),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
 });

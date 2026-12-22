@@ -13,7 +13,7 @@ const schema = z.object({ email: emailSchema, password: z.string().min(1).max(12
 const DUMMY_HASH = bcrypt.hashSync("pairpocket", 12);
 
 export const POST = route(async (req) => {
-  enforceRateLimit(req, "login", 5);
+  await enforceRateLimit(req, "login", 5);
   const { email, password } = await parseBody(req, schema);
 
   const user = await prisma.user.findUnique({ where: { email } });

@@ -13,7 +13,6 @@ import { MonthPicker } from "@/components/ui/month-picker";
 import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toaster";
-import { isIncomeCategory } from "@/lib/categories";
 import { api, errorMessage } from "@/lib/client";
 import { getCurrentMonth, getMonthLabel } from "@/lib/dates";
 import { amountToInput, formatCurrency, parseAmount, sumCents } from "@/lib/money";
@@ -45,7 +44,7 @@ export default function BudgetsPage() {
   const planned = rows
     .filter((r) => r.budget)
     .sort((a, b) => b.spent / b.budget!.limitAmount - a.spent / a.budget!.limitAmount);
-  const unplanned = rows.filter((r) => !r.budget && !isIncomeCategory(r.category)).sort((a, b) => b.spent - a.spent);
+  const unplanned = rows.filter((r) => !r.budget && r.category.type === "expense").sort((a, b) => b.spent - a.spent);
 
   const totalLimit = sumCents(planned.map((r) => r.budget!.limitAmount));
   const totalSpent = sumCents(planned.map((r) => r.spent));

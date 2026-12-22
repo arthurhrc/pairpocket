@@ -8,7 +8,7 @@ Sistema de controle financeiro para casais. Gerencie receitas, despesas e metas 
 
 ### Finanças compartilhadas
 - **Carteira compartilhada** — saldo unificado do casal com visibilidade individual
-- **Divisão de despesas** — meio a meio, proporcional à renda ou personalizada, com o acerto do mês mostrando quem deve a quem
+- **Divisão de despesas** — meio a meio, proporcional à renda ou personalizada, com o acerto do mês mostrando quem deve a quem e registro do que já foi pago
 - **Orçamentos por categoria** — limite mensal com aviso a partir de 80%
 - **Recorrentes** — o app avisa o que falta lançar no mês e lança tudo de uma vez
 - **Metas de economia** — meta mensal com previsão baseada nos últimos meses
@@ -26,7 +26,7 @@ Sistema de controle financeiro para casais. Gerencie receitas, despesas e metas 
 - **Sessões** — cookie `httpOnly`, e trocar a senha derruba os outros aparelhos
 - **Validação com Zod** — em todos os endpoints, com limite de 16 KB por requisição
 - **Verificação de origem** — nas requisições que alteram dados
-- **Rate limiting** — em login, cadastro, convite e troca de senha. É em memória, por instância do servidor
+- **Rate limiting** — em login, cadastro, convite e troca de senha, contado no banco para valer em todas as instâncias
 
 ## Stack
 
