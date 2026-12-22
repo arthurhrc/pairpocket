@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { isValidISODate, MONTH_RE } from "./dates";
-import { roundCents } from "./money";
+import { MAX_CENTS } from "./money";
 import { sanitizeString } from "./sanitize";
 
 const text = (min: number, max: number) =>
   z.string().max(max).transform(sanitizeString).pipe(z.string().min(min));
 
-export const amountSchema = z.number().max(999_999_999).transform(roundCents).pipe(z.number().positive());
+/** Centavos inteiros. Fração é erro de quem chamou, não algo para arredondar em silêncio. */
+export const amountSchema = z.number().int().positive().max(MAX_CENTS);
 export const monthSchema = z.string().regex(MONTH_RE);
 export const nameSchema = text(2, 100);
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());

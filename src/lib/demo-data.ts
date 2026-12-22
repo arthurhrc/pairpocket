@@ -6,14 +6,18 @@ const MONTHS_SHOWN = 6;
 /** Todo mês gerado tem este lançamento: a ausência dele indica um mês a preencher. */
 const MARKER = "Salário - Ana";
 
+/** Os dados abaixo são escritos em reais, para leitura, e viram centavos na gravação. */
+const toCents = (reais: number) => Math.round(reais * 100);
+
 const BUDGETS = { Alimentação: 900, Transporte: 400, Lazer: 300 };
-const GOAL = { name: "Viagem de férias", targetAmount: 5000 };
+const GOAL = { name: "Viagem de férias", targetAmount: toCents(5000) };
 
 interface DemoTx {
   day: number;
   who: "ana" | "carlos";
   category: string;
   description: string;
+  /** Em reais */
   amount: number;
   type?: "income";
   isRecurring?: boolean;
@@ -68,12 +72,12 @@ export async function refreshDemo(prisma: PrismaClient, coupleId: string, ids: {
 
       await tx.transaction.createMany({
         data: missing.flatMap((month) =>
-          demoMonth(month).flatMap(({ day, who, category, type = "expense", ...rest }) => {
+          demoMonth(month).flatMap(({ day, who, category, type = "expense", amount, ...rest }) => {
             const id = categoryId.get(category);
             if (!id) return [];
             const date = sameDayIn(month, `2026-01-${String(day).padStart(2, "0")}`);
             // No mês atual, nada fica com data no futuro.
-            return [{ ...rest, type, coupleId, categoryId: id, userId: ids[who], date: new Date(date > today ? today : date) }];
+            return [{ ...rest, amount: toCents(amount), type, coupleId, categoryId: id, userId: ids[who], date: new Date(date > today ? today : date) }];
           })
         ),
       });
@@ -82,7 +86,7 @@ export async function refreshDemo(prisma: PrismaClient, coupleId: string, ids: {
         await tx.budget.createMany({
           data: Object.entries(BUDGETS).flatMap(([name, limitAmount]) => {
             const id = categoryId.get(name);
-            return id ? [{ coupleId, categoryId: id, month: current, limitAmount }] : [];
+            return id ? [{ coupleId, categoryId: id, month: current, limitAmount: toCents(limitAmount) }] : [];
           }),
           skipDuplicates: true,
         });

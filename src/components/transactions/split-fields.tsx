@@ -3,7 +3,7 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { formatCurrency, roundCents } from "@/lib/money";
+import { formatCurrency } from "@/lib/money";
 import { incomeRatio } from "@/lib/settlement";
 import type { PartnerSummary } from "@/types";
 
@@ -44,7 +44,7 @@ export function SplitFields({ isExpense, amount, partners, value, onChange }: Pr
   const other = partners.find((p) => p.userId !== value.paidBy);
   const hasIncome = incomeRatio(partners, value.paidBy) !== null;
   const ratio = splitRatioOf(value, partners);
-  const payerShare = roundCents(amount * (ratio ?? 0));
+  const payerShare = Math.round(amount * (ratio ?? 0));
 
   return (
     <div className="space-y-4">
@@ -83,7 +83,7 @@ export function SplitFields({ isExpense, amount, partners, value, onChange }: Pr
       )}
       {isExpense && typeof ratio === "number" && amount > 0 && (
         <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600">
-          {firstName(payer)}: {formatCurrency(payerShare)} • {firstName(other)}: {formatCurrency(roundCents(amount - payerShare))}
+          {firstName(payer)}: {formatCurrency(payerShare)} • {firstName(other)}: {formatCurrency(amount - payerShare)}
         </p>
       )}
     </div>

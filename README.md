@@ -84,7 +84,7 @@ src/
 ├── lib/
 │   ├── api.ts         # Sessão, validação e erros comuns a todas as rotas
 │   ├── dates.ts       # Regras de data (dia em UTC, "hoje" no fuso do Brasil)
-│   ├── money.ts       # Leitura, soma em centavos e formatação
+│   ├── money.ts       # Valores em centavos inteiros: leitura e formatação
 │   ├── finance.ts     # Totais, médias e previsões
 │   └── settlement.ts  # Divisão de despesas e acerto
 └── proxy.ts           # Proteção de páginas e verificação de origem

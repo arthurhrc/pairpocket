@@ -56,7 +56,7 @@ export function MonthlyBarChart({ data }: { data: MonthlyData[] }) {
       <BarChart data={data} margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
         <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-        <YAxis tick={{ fontSize: 12 }} tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : String(v))} />
+        <YAxis tick={{ fontSize: 12 }} tickFormatter={(cents) => (cents >= 100_000 ? `${(cents / 100_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : String(cents / 100))} />
         <Tooltip formatter={(value) => formatCurrency(Number(value))} />
         <Legend />
         <Bar dataKey="income" name="Receitas" fill="#22c55e" radius={[4, 4, 0, 0]} />
