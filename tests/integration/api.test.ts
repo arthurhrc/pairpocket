@@ -11,12 +11,15 @@ vi.mock("next/headers", () => ({
 }));
 
 import { POST as login } from "@/app/api/auth/login/route";
+import { GET as me, PATCH as updateMe } from "@/app/api/auth/me/route";
+import { POST as changePassword } from "@/app/api/auth/password/route";
 import { POST as register } from "@/app/api/auth/register/route";
 import { DELETE as deleteBudget } from "@/app/api/budgets/[id]/route";
 import { POST as copyBudgets } from "@/app/api/budgets/copy/route";
 import { GET as listBudgets, POST as saveBudget } from "@/app/api/budgets/route";
 import { DELETE as deleteCategory } from "@/app/api/categories/[id]/route";
 import { GET as listCategories, POST as createCategory } from "@/app/api/categories/route";
+import { POST as renewInvite } from "@/app/api/couples/invite/route";
 import { POST as joinCouple } from "@/app/api/couples/join/route";
 import { GET as getCouple, POST as createCouple } from "@/app/api/couples/route";
 import { GET as dashboard } from "@/app/api/dashboard/route";
@@ -170,6 +173,35 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("API", () => {
     await call(deleteTx, { as: bia.token, id: data.id });
     expect((await call(joinCouple, { as: bia.token, body: { inviteCode: ana.inviteCode } })).status).toBe(200);
     expect(await prisma.couple.count()).toBe(1);
+  });
+
+  it("troca a senha e derruba as outras sessões", async () => {
+    const first = await newUser("ana@teste.com");
+    await call(login, { body: { email: "ana@teste.com", password: "segredo1" } });
+    const second = jar.get("session_token")!;
+
+    const wrong = await call(changePassword, { body: { currentPassword: "errada", newPassword: "segredo2" } });
+    expect(wrong.status).toBe(400);
+    const ok = await call(changePassword, { body: { currentPassword: "segredo1", newPassword: "segredo2" } });
+    expect(ok.status).toBe(200);
+
+    expect((await call(me, { as: first })).status).toBe(401);
+    expect((await call(me, { as: second })).status).toBe(200);
+    expect((await call(login, { body: { email: "ana@teste.com", password: "segredo2" } })).status).toBe(200);
+  });
+
+  it("protege a conta demo, que é pública", async () => {
+    const demo = await newUser("ana@demo.com");
+    expect((await call(updateMe, { as: demo, body: { name: "Invasor" } })).status).toBe(403);
+    expect((await call(changePassword, { body: { currentPassword: "segredo1", newPassword: "segredo2" } })).status).toBe(403);
+  });
+
+  it("renovar o convite invalida o código antigo", async () => {
+    const ana = await newWallet("ana@teste.com");
+    const { data } = await call(renewInvite, { as: ana.token, body: {} });
+    const bia = await newUser("bia@teste.com");
+    expect((await call(joinCouple, { as: bia, body: { inviteCode: ana.inviteCode } })).status).toBe(404);
+    expect((await call(joinCouple, { as: bia, body: { inviteCode: data.inviteCode } })).status).toBe(200);
   });
 
   it("divide despesas e calcula o acerto", async () => {
