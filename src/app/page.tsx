@@ -6,6 +6,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { TestimonialsCarousel } from "@/components/landing/testimonials-carousel";
 
 
 const features = [
@@ -156,6 +157,13 @@ export default function LandingPage() {
               </li>
             ))}
           </ol>
+        </div>
+      </section>
+
+      <section className="py-20 md:py-28">
+        <div className="mx-auto max-w-6xl px-4">
+          <h2 className="mb-12 text-center text-3xl font-bold text-gray-900 md:text-4xl">Casais que transformaram suas finanças</h2>
+          <TestimonialsCarousel />
         </div>
       </section>
 
