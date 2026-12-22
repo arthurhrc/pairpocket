@@ -9,7 +9,7 @@ import { emailSchema, nameSchema, passwordSchema } from "@/lib/schemas";
 const schema = z.object({ name: nameSchema, email: emailSchema, password: passwordSchema });
 
 export const POST = route(async (req) => {
-  enforceRateLimit(req, "register", 5);
+  await enforceRateLimit(req, "register", 5);
   const { name, email, password } = await parseBody(req, schema);
 
   const hashed = await bcrypt.hash(password, 12);

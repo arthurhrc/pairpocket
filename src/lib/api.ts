@@ -75,10 +75,10 @@ export function monthParam(req: NextRequest): string {
   return month;
 }
 
-export function enforceRateLimit(req: Request, name: string, limit: number, extraKey?: string) {
+export async function enforceRateLimit(req: Request, name: string, limit: number, extraKey?: string) {
   const keys = [getRateLimitKey(req, name), ...(extraKey ? [`${name}:${extraKey}`] : [])];
   for (const key of keys) {
-    const { allowed, retryAfter } = rateLimit(key, limit, 60_000);
+    const { allowed, retryAfter } = await rateLimit(key, limit, 60_000);
     if (!allowed) {
       throw new ApiError(429, "Muitas tentativas. Tente novamente em instantes.", { "Retry-After": String(retryAfter) });
     }

@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 const schema = z.object({ inviteCode: z.string().trim().min(1).max(64) });
 
 export const POST = authedRoute(async (req, { user }) => {
-  enforceRateLimit(req, "couple_join", 10);
+  await enforceRateLimit(req, "couple_join", 10);
   const { inviteCode } = await parseBody(req, schema);
 
   const join = prisma.$transaction(
