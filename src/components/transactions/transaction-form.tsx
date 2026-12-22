@@ -13,7 +13,8 @@ import { isIncomeCategory } from "@/lib/categories";
 import { api, errorMessage } from "@/lib/client";
 import { toISODate, todayISO } from "@/lib/dates";
 import { amountToInput, parseAmount } from "@/lib/money";
-import type { Category, TransactionWithRelations } from "@/types";
+import type { Category, PartnerSummary, TransactionWithRelations } from "@/types";
+import { initialSplit, SplitFields, splitRatioOf } from "./split-fields";
 
 const schema = z.object({
   type: z.enum(["income", "expense"]),
@@ -28,6 +29,9 @@ type FormData = z.infer<typeof schema>;
 
 interface Props {
   categories: Category[];
+  partners: PartnerSummary[];
+  /** Pessoa logada, sugerida como quem pagou. */
+  userId: string;
   transaction?: TransactionWithRelations;
   onSaved: () => void;
 }
@@ -37,9 +41,10 @@ const TYPES = [
   { value: "income", label: "Receita", active: "border-green-500 bg-green-50 text-green-700" },
 ] as const;
 
-export function TransactionForm({ categories, transaction, onSaved }: Props) {
+export function TransactionForm({ categories, partners, userId, transaction, onSaved }: Props) {
   const { toast } = useToast();
   const [submitting, setSubmitting] = useState(false);
+  const [split, setSplit] = useState(() => initialSplit(transaction?.userId ?? userId, transaction?.splitRatio ?? null));
 
   const { register, handleSubmit, setValue, control, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -56,6 +61,7 @@ export function TransactionForm({ categories, transaction, onSaved }: Props) {
   });
   const type = useWatch({ control, name: "type" });
   const categoryId = useWatch({ control, name: "categoryId" });
+  const amount = useWatch({ control, name: "amount" });
 
   const matching = categories.filter((c) => isIncomeCategory(c) === (type === "income"));
   const others = categories.filter((c) => !matching.includes(c));
@@ -71,11 +77,13 @@ export function TransactionForm({ categories, transaction, onSaved }: Props) {
   }
 
   async function onSubmit(data: FormData) {
+    const splitRatio = data.type === "expense" ? splitRatioOf(split, partners) : null;
+    if (splitRatio === undefined) return;
     setSubmitting(true);
     try {
       await api(transaction ? `/api/transactions/${transaction.id}` : "/api/transactions", {
         method: transaction ? "PATCH" : "POST",
-        body: { ...data, amount: parseAmount(data.amount) },
+        body: { ...data, amount: parseAmount(data.amount), paidBy: split.paidBy, splitRatio },
       });
       toast({ title: transaction ? "Transação atualizada!" : "Transação salva!", variant: "success" });
       onSaved();
@@ -138,6 +146,9 @@ export function TransactionForm({ categories, transaction, onSaved }: Props) {
         </Select>
         {errors.categoryId && <p className="text-xs text-red-600">{errors.categoryId.message}</p>}
       </div>
+      {partners.length > 1 && (
+        <SplitFields isExpense={type === "expense"} amount={parseAmount(amount)} partners={partners} value={split} onChange={setSplit} />
+      )}
       <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-gray-700">
         <input type="checkbox" {...register("isRecurring")} className="h-4 w-4 rounded border-gray-300 accent-indigo-600" />
         Repete todo mês

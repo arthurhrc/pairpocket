@@ -1,4 +1,4 @@
-import { ArrowLeftRight, LayoutDashboard, LayoutGrid, Target, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, LayoutDashboard, LayoutGrid, PiggyBank, Target, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
@@ -12,6 +12,7 @@ export interface NavItem {
 export const PRIMARY_NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", shortLabel: "Início", icon: LayoutDashboard },
   { href: "/transactions", label: "Transações", icon: ArrowLeftRight },
+  { href: "/budgets", label: "Orçamentos", icon: PiggyBank },
   { href: "/goals", label: "Metas", icon: Target },
 ];
 
